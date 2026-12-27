@@ -24,10 +24,14 @@ fn ss(a: f32, b: f32, x: f32) -> f32 {
 fn sq(x: f32) -> f32 { return x * x; }
 fn wrap(a: f32, b: f32) -> f32 { return a - b * floor(a / b); }
 
-fn hash(p0: vec3f) -> f32 {
-    var p = fract(p0 * 0.3183099 + vec3f(0.71, 0.113, 0.419));
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+// Random number for a grid cell. Uses whole numbers so that neighbouring pixels always agree,
+// otherwise rounding leaves visible seams in the fog.
+fn hash(p: vec3f) -> f32 {
+    var v = bitcast<vec3u>(vec3i(floor(p))) * 1664525u + 1013904223u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> vec3u(16u);
+    v.x += v.y * v.z;
+    return f32(v.x >> 8u) / 16777216.0;
 }
 fn noise(x: vec3f) -> f32 {
     let i = floor(x);

@@ -59,6 +59,8 @@ struct Rock {
     let n = normalize(in.normal);
     let l = normalize(-in.world);
     let v = normalize(CAM * vec3f(0.0, sin(u.elev), cos(u.elev)) - in.world);
+    // Boxes touch each other, so skip the hidden sides or they flicker through
+    if (dot(n, v) <= 0.0) { discard; }
     let light = mix(u.k2.rgb, u.k1.rgb, ss(-7.0, 7.0, in.world.x));
     let facing = max(dot(n, l), 0.0);
     let rim = pow(1.0 - max(dot(n, v), 0.0), 2.2) * (0.35 + 0.65 * ss(-0.35, 0.5, dot(n, l)));

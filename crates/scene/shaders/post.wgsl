@@ -2,11 +2,11 @@
 @group(1) @binding(0) var samp: sampler;
 @group(1) @binding(1) var img: texture_2d<f32>;
 
-fn get(uv: vec2f) -> vec3f { return textureSampleLevel(img, samp, uv, 0.0).rgb; }
+fn pick(uv: vec2f) -> vec3f { return textureSampleLevel(img, samp, uv, 0.0).rgb; }
 
 fn soften(uv: vec2f) -> vec3f {
     let px = 0.5 / vec2f(textureDimensions(img));
-    return (get(uv + px * vec2f(-1.0, -1.0)) + get(uv + px * vec2f(1.0, -1.0)) + get(uv + px * vec2f(-1.0, 1.0)) + get(uv + px)) * 0.25;
+    return (pick(uv + px * vec2f(-1.0, -1.0)) + pick(uv + px * vec2f(1.0, -1.0)) + pick(uv + px * vec2f(-1.0, 1.0)) + pick(uv + px)) * 0.25;
 }
 
 @fragment fn fs_bright(in: Full) -> @location(0) vec4f {
@@ -21,9 +21,9 @@ fn soften(uv: vec2f) -> vec3f {
     let px = 1.0 / vec2f(textureDimensions(img));
     let a = px * vec2f(1.0, 0.0);
     let b = px * vec2f(0.0, 1.0);
-    var c = get(in.uv) * 4.0;
-    c += (get(in.uv + a) + get(in.uv - a) + get(in.uv + b) + get(in.uv - b)) * 2.0;
-    c += get(in.uv + a + b) + get(in.uv - a - b) + get(in.uv + a - b) + get(in.uv - a + b);
+    var c = pick(in.uv) * 4.0;
+    c += (pick(in.uv + a) + pick(in.uv - a) + pick(in.uv + b) + pick(in.uv - b)) * 2.0;
+    c += pick(in.uv + a + b) + pick(in.uv - a - b) + pick(in.uv + a - b) + pick(in.uv - a + b);
     return vec4f(c / 16.0 * 0.95, 1.0);
 }
 
@@ -33,7 +33,7 @@ fn soften(uv: vec2f) -> vec3f {
     var c = vec3f(0.0);
     var w = 1.0;
     for (var i = 0; i < 40; i++) {
-        c += min(get(p), vec3f(2.6)) * w;
+        c += min(pick(p), vec3f(2.6)) * w;
         w *= 0.952;
         p += stride;
     }

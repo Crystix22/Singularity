@@ -1,1 +1,40 @@
-fn main() {}
+//! The Singularity launcher.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod picture;
+mod settings;
+mod sound;
+mod theme;
+mod window;
+
+use std::sync::Arc;
+
+use eframe::egui;
+
+fn main() -> eframe::Result {
+    let mut options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Singularity")
+            .with_app_id("Singularity")
+            .with_inner_size([1280.0, 800.0])
+            .with_min_inner_size([900.0, 620.0])
+            .with_decorations(false),
+        centered: true,
+        ..Default::default()
+    };
+    if let egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+        setup.power_preference = wgpu::PowerPreference::HighPerformance;
+        // Reserve graphics memory in small pieces, we only need a few full-screen pictures
+        let usual = setup.device_descriptor.clone();
+        setup.device_descriptor = Arc::new(move |adapter| wgpu::DeviceDescriptor {
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            ..usual(adapter)
+        });
+    }
+    eframe::run_native(
+        "Singularity",
+        options,
+        Box::new(|cc| Ok(Box::new(app::App::new(cc)))),
+    )
+}
