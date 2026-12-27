@@ -28,7 +28,7 @@ fn soften(uv: vec2f) -> vec3f {
 }
 
 @fragment fn fs_rays(in: Full) -> @location(0) vec4f {
-    let stride = (u.centre / u.size - in.uv) / 44.0;
+    let stride = (u.seen / u.size - in.uv) / 44.0;
     var p = in.uv + stride * fract(sin(dot(in.pos.xy, vec2f(12.9, 78.2))) * 43758.5);
     var c = vec3f(0.0);
     var w = 1.0;
@@ -37,5 +37,5 @@ fn soften(uv: vec2f) -> vec3f {
         w *= 0.952;
         p += stride;
     }
-    return vec4f(c / 40.0, 1.0);
+    return vec4f(c / 40.0 * ss(0.9, 0.3, u.yaw), 1.0);
 }

@@ -17,6 +17,3 @@ rodio.workspace = true
 serde.workspace = true
 singularity-scene.workspace = true
 wgpu.workspace = true
-
-[target."cfg(windows)".dependencies]
-windows-sys.workspace = true

@@ -33,6 +33,9 @@ pub struct App {
     play: Option<f32>,
     idle: f32,
     paused: bool,
+    /// Windows can open us in the background, so only react to that once we have been in front.
+    been_active: bool,
+    background: bool,
 }
 
 impl App {
@@ -67,6 +70,8 @@ impl App {
             play: None,
             idle: 0.0,
             paused: false,
+            been_active: false,
+            background: false,
         }
     }
 
@@ -121,6 +126,8 @@ impl App {
         {
             self.scene.set_cinema(true);
         }
+        let intro = self.scene.intro_time().is_some();
+        let filming = self.scene.cinema() || (intro && !self.scene.show_menu());
         let ease = |now: &mut f32, on: bool, speed: f32| {
             *now += (f32::from(u8::from(on)) - *now) * (dt * speed).min(1.0)
         };
@@ -130,13 +137,13 @@ impl App {
             4.0,
         );
         ease(&mut self.title, self.scene.show_title(), 2.6);
-        ease(
-            &mut self.bars,
-            self.scene.cinema() || !self.scene.show_menu(),
-            3.0,
-        );
+        ease(&mut self.bars, filming, 3.0);
         if let Some(sound) = &self.sound {
-            sound.set(self.settings.sound, self.scene.fall, self.scene.boom);
+            sound.set(
+                self.settings.sound && !self.background,
+                self.scene.fall,
+                self.scene.boom,
+            );
         }
     }
 
@@ -401,19 +408,42 @@ impl App {
 }
 
 impl App {
+    /// In the background the camera drifts off to empty stars, then everything stops until we are back:
+    /// scene, timers and sound. When minimised, or during the intro or a dive, it stops straight away.
+    fn check_pause(&mut self, ctx: &egui::Context) {
+        let active = window::is_active(ctx);
+        self.been_active |= active;
+        self.background = !active && self.been_active;
+        self.scene.look_away(self.background);
+        let busy = self.scene.intro_time().is_some() || self.play.is_some();
+        let settled = window::is_minimised(ctx) || busy || self.scene.away() >= 1.0;
+        let paused = self.background && settled;
+        if paused != self.paused {
+            self.paused = paused;
+            self.last = Instant::now();
+            if let Some(sound) = &self.sound {
+                sound.pause(paused);
+            }
+        }
+        // Nothing to do while paused. Windows wakes us up when we come back to the front.
+        if !paused {
+            ctx.request_repaint_after(Duration::from_millis(11));
+        }
+    }
+
     fn show(&mut self, ui: &mut Ui) {
         let all = ui.max_rect();
-        if self.paused {
-            picture::show(ui.painter(), all, None);
-            return;
-        }
-        let dt = self.last.elapsed().as_secs_f32().min(0.05);
-        self.last = Instant::now();
         let layout = self.layout(ui, all);
-        self.keys(ui, &layout);
-        self.step(dt, &layout);
-        let frame = self.scene.frame(&layout);
-        picture::show(ui.painter(), all, Some(frame));
+        // While paused the last picture stays up and nothing moves
+        let mut frame = None;
+        if !self.paused {
+            let dt = self.last.elapsed().as_secs_f32().min(0.05);
+            self.last = Instant::now();
+            self.keys(ui, &layout);
+            self.step(dt, &layout);
+            frame = Some(self.scene.frame(&layout));
+        }
+        picture::show(ui.painter(), all, frame);
 
         self.film(ui, all);
         let on_edge = window::resize_edges(ui.ctx(), all);
@@ -428,7 +458,7 @@ impl App {
             self.top_bar(ui, all);
             self.footer(ui, all);
         }
-        if !intro && !self.scene.cinema() {
+        if self.play.is_some() || (self.menu > 0.5 && !intro) {
             self.play_button(ui, &layout);
         }
     }
@@ -436,22 +466,7 @@ impl App {
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let unfocused =
-            self.settings.pause_unfocused && ctx.input(|i| i.viewport().focused == Some(false));
-        let paused = unfocused || window::is_hidden(ctx);
-        if paused != self.paused {
-            self.paused = paused;
-            self.last = Instant::now();
-            if let Some(sound) = &self.sound {
-                sound.pause(paused);
-            }
-        }
-        // While paused, only look twice a second to see if we are visible again
-        ctx.request_repaint_after(if paused {
-            Duration::from_millis(500)
-        } else {
-            Duration::from_millis(11)
-        });
+        self.check_pause(ctx);
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
@@ -471,7 +486,7 @@ impl eframe::App for App {
 mod tests {
     use super::*;
     use crate::settings::IntroMode;
-    use eframe::egui::{Context, Modifiers, RawInput};
+    use eframe::egui::{Context, Modifiers, RawInput, ViewportId};
 
     const PLAY: Pos2 = pos2(640.0, 400.0);
 
@@ -480,6 +495,8 @@ mod tests {
         ctx: Context,
         app: App,
         time: f64,
+        focused: bool,
+        minimised: bool,
     }
 
     impl Tester {
@@ -492,6 +509,8 @@ mod tests {
                 ctx,
                 app: App::with(settings, None),
                 time: 0.0,
+                focused: true,
+                minimised: false,
             }
         }
 
@@ -501,13 +520,19 @@ mod tests {
             self.app.last = Instant::now()
                 .checked_sub(Duration::from_millis(50))
                 .unwrap();
-            let input = RawInput {
+            let mut input = RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0))),
                 time: Some(self.time),
                 events,
                 ..Default::default()
             };
-            let mut output = self.ctx.run_ui(input, |ui| self.app.show(ui));
+            let window = input.viewports.entry(ViewportId::ROOT).or_default();
+            window.focused = Some(self.focused);
+            window.minimized = Some(self.minimised);
+            let mut output = self.ctx.run_ui(input, |ui| {
+                self.app.check_pause(ui.ctx());
+                self.app.show(ui);
+            });
             // There is no screen to draw to
             output.textures_delta.clear();
         }
@@ -542,6 +567,64 @@ mod tests {
         t.wait(6.0);
         assert!(t.app.play.is_none());
         assert_eq!((t.app.scene.fall, t.app.scene.flash), (0.0, 0.0));
+    }
+
+    #[test]
+    fn in_the_background_it_looks_away_then_stops_and_comes_back() {
+        let mut t = Tester::new(IntroMode::Off);
+        t.wait(2.0);
+        t.focused = false;
+        t.wait(2.0);
+        assert!(!t.app.paused, "it should still be turning away");
+        t.wait(3.0);
+        assert!(t.app.paused && t.app.scene.away() == 1.0 && t.app.menu < 0.01);
+        let clock = t.app.scene.clock();
+        t.wait(20.0);
+        assert_eq!(t.app.scene.clock(), clock, "the scene kept moving");
+
+        // The click that brings it back must not press the hidden Play button
+        t.focused = true;
+        t.click(PLAY);
+        assert!(!t.app.paused && t.app.play.is_none());
+        t.wait(3.0);
+        assert_eq!(t.app.scene.away(), 0.0);
+        t.click(PLAY);
+        assert!(t.app.play.is_some(), "Play did not work after coming back");
+    }
+
+    #[test]
+    fn minimising_stops_everything_at_once() {
+        let mut t = Tester::new(IntroMode::Off);
+        t.wait(2.0);
+        (t.focused, t.minimised) = (false, true);
+        t.frame(vec![]);
+        let clock = t.app.scene.clock();
+        t.wait(5.0);
+        assert!(t.app.paused);
+        assert_eq!(t.app.scene.clock(), clock);
+    }
+
+    #[test]
+    fn the_intro_waits_for_you() {
+        let mut t = Tester::new(IntroMode::AlwaysFull);
+        t.wait(3.0);
+        t.focused = false;
+        t.frame(vec![]);
+        let intro = t.app.scene.intro_time();
+        t.wait(20.0);
+        assert_eq!(t.app.scene.intro_time(), intro);
+        t.focused = true;
+        t.wait(1.0);
+        let moved = t.app.scene.intro_time().unwrap() - intro.unwrap();
+        assert!((0.8..1.2).contains(&moved), "jumped ahead by {moved}s");
+    }
+
+    #[test]
+    fn opening_behind_another_window_does_not_leave_it_blank() {
+        let mut t = Tester::new(IntroMode::Off);
+        t.focused = false;
+        t.wait(1.0);
+        assert!(!t.app.paused && t.app.scene.clock() > 0.0);
     }
 
     #[test]

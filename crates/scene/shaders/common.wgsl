@@ -8,7 +8,8 @@ struct Uniforms {
     iga: f32, win: f32, neb: f32, fall: f32,
     left: f32, top: f32, low: f32, expo: f32,
     flash: f32, film: f32, hr: f32, blink: f32,
-    out_size: vec2f, srgb: f32, pad: f32,
+    out_size: vec2f, srgb: f32, yaw: f32,
+    seen: vec2f, spare: vec2f,
     k0: vec4f, k1: vec4f, k2: vec4f, k3: vec4f,
 }
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -20,6 +21,12 @@ const FOV = 2.68;
 fn ss(a: f32, b: f32, x: f32) -> f32 {
     let t = clamp((x - a) / (b - a), 0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
+}
+// Turns a direction (right, up, forward) by the camera's yaw
+fn turned(d: vec3f, yaw: f32) -> vec3f {
+    let c = cos(yaw);
+    let s = sin(yaw);
+    return vec3f(c * d.x + s * d.z, d.y, c * d.z - s * d.x);
 }
 fn sq(x: f32) -> f32 { return x * x; }
 fn wrap(a: f32, b: f32) -> f32 { return a - b * floor(a / b); }
@@ -62,6 +69,11 @@ fn project(w: vec3f) -> Projected {
         let e = 2.0 * (depth - CAM) * CAM / (depth * FOV * FOV);
         v *= 0.5 * (l + sqrt(l * l + 4.0 * e)) / l;
         if (length(v) < 1.02) { depth = -1.0; }
+    }
+    if (u.yaw != 0.0) {
+        let d = turned(vec3f(v * FOV / CAM, 1.0), -u.yaw);
+        if (d.z < 0.05) { depth = -1.0; }
+        v = d.xy / max(d.z, 0.05) * CAM / FOV;
     }
     let c = cos(u.roll);
     let s = sin(u.roll);

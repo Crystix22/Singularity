@@ -129,6 +129,11 @@ struct Shot {
     y: f32,
 }
 
+/// Far enough round that only stars are left in view.
+const AWAY_ANGLE: f32 = 1.2;
+const AWAY_TIME: f32 = 4.0;
+const BACK_TIME: f32 = 1.5;
+
 const SHOT_TIME: f32 = 13.0;
 #[rustfmt::skip]
 const SHOTS: [Shot; 5] = [
@@ -159,6 +164,8 @@ pub struct Scene {
     events: Events,
     intro: Option<Intro>,
     cinema: Option<f32>,
+    /// Whether the camera should look away from the hole, and how far round it is, from 0 to 1.
+    away: (bool, f32),
     pointer: [f32; 2],
     colours: Colours,
     hover_now: f32,
@@ -199,6 +206,7 @@ impl Scene {
             events: Events::default(),
             intro: None,
             cinema: None,
+            away: (false, 0.0),
             pointer: [0.0; 2],
             colours: Palette::default().colours(),
             hover_now: 0.0,
@@ -248,11 +256,24 @@ impl Scene {
 
     /// True once the intro is far enough along for the menu to appear.
     pub fn show_menu(&self) -> bool {
-        self.cinema.is_none() && self.intro.as_ref().is_none_or(Intro::show_menu)
+        self.cinema.is_none()
+            && !self.away.0
+            && self.away.1 < 0.5
+            && self.intro.as_ref().is_none_or(Intro::show_menu)
     }
 
     pub fn set_cinema(&mut self, on: bool) {
         self.cinema = on.then_some(self.clock);
+    }
+
+    /// Turns the camera away to empty stars, or back to the hole.
+    pub fn look_away(&mut self, away: bool) {
+        self.away.0 = away;
+    }
+
+    /// How far the camera has turned away, from 0 to 1.
+    pub fn away(&self) -> f32 {
+        self.away.1
     }
 
     pub fn cinema(&self) -> bool {
@@ -270,6 +291,12 @@ impl Scene {
         self.keep_pace(dt);
         self.clock += dt;
         self.turn += dt * 0.006;
+        let step = if self.away.0 {
+            dt / AWAY_TIME
+        } else {
+            -dt / BACK_TIME
+        };
+        self.away.1 = (self.away.1 + step).clamp(0.0, 1.0);
         for i in 0..2 {
             approach(&mut self.pointer[i], layout.pointer[i], 2.0, dt);
         }
@@ -296,7 +323,7 @@ impl Scene {
             }
         } else {
             self.fly(dt, layout);
-            if self.fall == 0.0 {
+            if self.fall == 0.0 && self.away.1 == 0.0 {
                 self.events
                     .maybe_fire(self.clock, layout, &mut self.random, &mut self.star);
             }
@@ -382,6 +409,14 @@ impl Scene {
         let radius = camera.radius * scale;
         let zoom = camera.zoom * (1.0 + fall * 0.3 + far * 1.15 * fall.powf(3.2));
         let inside = hole.window > 0.0;
+        // The hole slides out along the tilt of the disk
+        let yaw = ease(self.away.1) * AWAY_ANGLE;
+        let slide = -yaw.tan() * 26.0 / 2.68 * radius * zoom;
+        let roll = camera.roll + fall * fall * 1.5;
+        let seen = [
+            centre[0] + slide * roll.cos(),
+            centre[1] - slide * roll.sin(),
+        ];
         let calm = 1.0 - fall;
 
         let mut points = Vec::new();
@@ -393,8 +428,9 @@ impl Scene {
             self.events.points(&mut points);
             if hole.grow > 0.3 && fall < 0.6 {
                 let fade = seg(hole.grow, 0.4, 0.9) * (1.0 - seg(fall, 0.35, 0.6));
+                let size = (1.0 - self.grid) * (1.0 - ease(self.away.1));
                 self.events
-                    .rocks(&mut rocks, self.clock, &camera, fade, 1.0 - self.grid);
+                    .rocks(&mut rocks, self.clock, &camera, fade, size);
             }
         }
         let [k0, k1, k2, k3] = self.colours.map(|[r, g, b]| [r, g, b, 1.0]);
@@ -405,7 +441,7 @@ impl Scene {
                 radius,
                 zoom,
                 elev: camera.elev,
-                roll: camera.roll + fall * fall * 1.5,
+                roll,
                 time: self.clock % 5200.0,
                 az: self.turn + self.pointer[0] * 0.05,
                 mass: 1.0,
@@ -427,6 +463,8 @@ impl Scene {
                 hr: if inside { 0.0 } else { radius * zoom / size[1] },
                 blink: if self.clock % 1.6 < 0.12 { 1.0 } else { 0.0 },
                 out_size: [width * ppp, height * ppp],
+                yaw,
+                seen,
                 palette: [k0, k1, k2, k3],
                 ..Default::default()
             },

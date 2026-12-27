@@ -52,50 +52,14 @@ pub fn resize_edges(ctx: &Context, all: Rect) -> bool {
     true
 }
 
-/// True when the window is minimised, or completely covered by the one in front.
-pub fn is_hidden(ctx: &Context) -> bool {
-    let (info, ppp) = ctx.input(|i| (i.viewport().clone(), i.pixels_per_point));
-    if info.minimized == Some(true) || info.occluded == Some(true) {
-        return true;
-    }
-    info.focused == Some(false) && info.outer_rect.is_some_and(|rect| covered(rect * ppp))
+pub fn is_minimised(ctx: &Context) -> bool {
+    ctx.input(|i| i.viewport().minimized == Some(true))
 }
 
-/// Windows does not say when another window covers ours, so compare with the one in front.
-#[cfg(windows)]
-fn covered(ours: Rect) -> bool {
-    use windows_sys::Win32::Foundation::RECT;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetForegroundWindow, GetWindowRect,
-    };
-    let mut r = RECT {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-    };
-    let mut class = [0u16; 32];
-    // SAFETY: both calls only write into the buffers above, and cope with a window that has just closed
-    let len = unsafe {
-        let front = GetForegroundWindow();
-        if front.is_null() || GetWindowRect(front, &mut r) == 0 {
-            return false;
-        }
-        GetClassNameW(front, class.as_mut_ptr(), class.len() as i32)
-    };
-    // The desktop fills the screen too, but it is behind us
-    let class = String::from_utf16_lossy(&class[..len.max(0) as usize]);
-    if class == "Progman" || class == "WorkerW" {
-        return false;
-    }
-    let front = Rect::from_min_max(
-        pos2(r.left as f32, r.top as f32),
-        pos2(r.right as f32, r.bottom as f32),
-    );
-    front.expand(1.0).contains_rect(ours)
-}
-
-#[cfg(not(windows))]
-fn covered(_: Rect) -> bool {
-    false
+/// True when this is the window being used: not minimised, hidden or behind another one.
+pub fn is_active(ctx: &Context) -> bool {
+    ctx.input(|i| {
+        let info = i.viewport();
+        info.focused != Some(false) && info.minimized != Some(true) && info.occluded != Some(true)
+    })
 }

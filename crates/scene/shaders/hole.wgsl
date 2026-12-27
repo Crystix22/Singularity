@@ -87,6 +87,12 @@ fn from_inside(p: vec2f, l: f32, f: vec3f, x: vec3f, y: vec3f) -> vec3f {
     let cr = cos(u.roll);
     let sr = sin(u.roll);
     p = vec2f(cr * p.x + sr * p.y, -sr * p.x + cr * p.y);
+    // Direction of this pixel's ray, and the same thing as a distance from the hole on screen
+    var ray = vec3f(p * FOV / CAM, 1.0);
+    if (u.yaw != 0.0) {
+        ray = normalize(turned(ray, u.yaw));
+        p = vec2f(atan2(ray.x, ray.z), asin(clamp(ray.y, -1.0, 1.0))) * CAM / FOV;
+    }
     let l = length(p);
     let o = CAM * vec3f(0.0, sin(u.elev), cos(u.elev));
     let f = -o / CAM;
@@ -94,9 +100,11 @@ fn from_inside(p: vec2f, l: f32, f: vec3f, x: vec3f, y: vec3f) -> vec3f {
     let y = vec3f(0.0, cos(u.elev), -sin(u.elev));
     if (u.win > 0.0) { return vec4f(min(from_inside(p, l, f, x, y), vec3f(60.0)), 1.0); }
 
-    var v = normalize(f + (x * p.x + y * p.y) * FOV / CAM);
+    var v = normalize(f * ray.z + x * ray.x + y * ray.y);
     let b = dot(o, v);
-    let disc = b * b - (CAM * CAM - 256.0);
+    let closest = o - v * b;
+    // Rays pointing away from the hole can never reach it
+    let disc = select(b * b - (CAM * CAM - 256.0), -1.0, b > 0.0);
     let ro = mix(RI + 0.05, 11.8, u.grow);
     var col = vec3f(0.0);
     var tr = 1.0;
@@ -140,7 +148,15 @@ fn from_inside(p: vec2f, l: f32, f: vec3f, x: vec3f, y: vec3f) -> vec3f {
         col += mix(u.k2.rgb, u.k1.rgb, 0.5 + 0.5 * clamp(p.x * 0.35, -1.0, 1.0)) * haze * 0.03 * u.grow * (1.0 + u.flare);
         col += mix(u.k1.rgb, vec3f(1.0), 0.2) * jet * 1.7 * sin(min(u.jet, 1.0) * 1.5708);
     }
-    if (gone) { col += tr * sky(normalize(v)) * mix(1.0, ss(1.0, 1.12, l), step(0.5, u.mass)); }
+    if (gone) {
+        // The steps above only bend light within 16 radii. Add the gentle bending from everywhere else,
+        // otherwise there is a visible edge where it starts.
+        let miss = length(closest);
+        let inside = sqrt(max(256.0 - miss * miss, 0.0));
+        let done = inside * (3.0 * miss * miss + 2.0 * inside * inside) / 4096.0;
+        v = normalize(v) - closest / (miss * max(miss, 1.0)) * max(1.0 - b / CAM - done, 0.0);
+        col += tr * sky(normalize(v)) * mix(1.0, ss(1.0, 1.12, l), step(0.5, u.mass));
+    }
     // Drifting fog, brighter near the light
     let fog = fbm(vec3f(p * 0.34 + vec2f(u.time * 0.012, 0.0), u.time * 0.02));
     col += mix(u.k2.rgb, u.k1.rgb, ss(-3.0, 3.0, p.x)) * ss(0.44, 0.9, fog) * 0.085 * exp(-l * 0.26) * u.grow * ss(0.95, 1.7, l);

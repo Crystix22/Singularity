@@ -37,7 +37,11 @@ pub struct Uniforms {
     pub blink: f32,
     pub out_size: [f32; 2],
     pub srgb: f32,
-    pub pad: f32,
+    /// How far the camera has turned away from the hole, in radians.
+    pub yaw: f32,
+    /// Where the hole appears on screen once the camera has turned.
+    pub seen: [f32; 2],
+    pub spare: [f32; 2],
     pub palette: [[f32; 4]; 4],
 }
 

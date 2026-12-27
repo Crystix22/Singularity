@@ -14,7 +14,7 @@ fn wide(uv: vec2f) -> vec3f { return textureSampleLevel(wide_tex, samp, uv, 0.0)
 @fragment fn fs_film(in: Full) -> @location(0) vec4f {
     let uv = in.uv;
     let c = uv - 0.5;
-    let hole = u.centre / u.size;
+    let hole = u.seen / u.size;
     let fringe = c * dot(c, c) * 0.0045 * u.film;
     var col = vec3f(scene(uv + fringe).r, scene(uv).g, scene(uv - fringe).b);
     let aspect = vec2f(u.out_size.x / u.out_size.y, 1.0);

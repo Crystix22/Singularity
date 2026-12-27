@@ -6,7 +6,7 @@ NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR 
 
 ## Status
 
-Milestone 1 works: a borderless window with the black hole, random events, the intro film, sound, and pausing when nobody can see it. **It cannot launch Minecraft yet.** Play is only a preview of the dive.
+Milestone 1 works: a borderless window with the black hole, random events, the intro film, and sound. In the background the camera drifts off to empty stars and then everything pauses. Minimised, it pauses at once. **It cannot launch Minecraft yet.** Play is only a preview of the dive.
 
 ## Plan for phase 1
 

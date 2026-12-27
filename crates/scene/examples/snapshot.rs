@@ -1,7 +1,7 @@
 //! Renders moments of the scene to PNG files without opening a window.
 //!
 //! ```text
-//! cargo run --release -p singularity-scene --example snapshot -- <folder> [intro:<seconds> | menu | star:<seconds> | cinema:<seconds>]...
+//! cargo run --release -p singularity-scene --example snapshot -- <folder> [intro:<seconds> | menu | star:<seconds> | cinema:<seconds> | away:<seconds>]...
 //! ```
 
 use singularity_scene::{Event, Frame, Layout, Renderer, Scene};
@@ -54,6 +54,7 @@ fn simulate(moment: &str) -> Frame {
         "intro" => scene.play_intro(false),
         "star" => scene.fire(Event::Star, &layout),
         "cinema" => scene.set_cinema(true),
+        "away" => scene.look_away(true),
         "supernova" => scene.fire(Event::Supernova, &layout),
         "jets" => scene.fire(Event::Jets, &layout),
         _ => {}
