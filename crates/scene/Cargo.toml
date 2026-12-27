@@ -1,0 +1,10 @@
+[package]
+name = "singularity-scene"
+description = "The black hole: camera, intro, events, physics and rendering"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytemuck.workspace = true
+wgpu.workspace = true
