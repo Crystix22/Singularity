@@ -162,7 +162,7 @@ pub const ROADMAP: [(Stage, &str, &str); 8] = [
     (
         Stage::Now,
         "In-game mod",
-        "HUD, zoom, FPS boost and more. Works on 26.4.1 first, then older versions.",
+        "HUD, zoom, FPS boost, black hole menus and video settings. Works on 26.4.1 first, then older versions.",
     ),
     (
         Stage::Later,

@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ClientTest {
     private final Client client = new Client();
     private final Pretend game = new Pretend();
-    private final View view = new View(client);
+    private final View view = View.mods(client);
 
     private Module module(String id) {
         return client.modules().stream().filter(module -> module.id.equals(id)).findFirst().get();

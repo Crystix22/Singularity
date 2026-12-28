@@ -16,6 +16,8 @@ import io.github.crystix22.singularity.core.hud.Position;
 import io.github.crystix22.singularity.core.hud.Potions;
 import io.github.crystix22.singularity.core.hud.Speed;
 import io.github.crystix22.singularity.core.hud.TextModule;
+import io.github.crystix22.singularity.core.look.Space;
+import io.github.crystix22.singularity.core.look.Title;
 import io.github.crystix22.singularity.core.play.Boost;
 import io.github.crystix22.singularity.core.play.Crosshair;
 import io.github.crystix22.singularity.core.play.Outline;
@@ -62,6 +64,12 @@ public final class Client {
     public final Slider scoreSize = new Slider("size", "Size", 0.5f, 1.5f, 0.05f, "%", 0.8f);
     public final Module scoreboard = new Simple("scoreboard", "Scoreboard",
         "Shrink or hide the list at the side of the screen", Module.Kind.LOOK, scoreSize, hideScores);
+    public final Space space = new Space();
+    public final Title title = new Title();
+    public final Module theme = new Simple("theme", "Menu style",
+        "Dark glass buttons, sliders and text in all of Minecraft's menus", Module.Kind.MENUS, true);
+    public final Module video = new Simple("video", "Video settings",
+        "Every graphics setting in one menu, Sodium's too", Module.Kind.MENUS, true);
 
     private final List<Module> modules;
     private final List<HudModule> hud = new ArrayList<>();
@@ -96,6 +104,10 @@ public final class Client {
             fullbright,
             time,
             scoreboard,
+            space,
+            title,
+            theme,
+            video,
             new Speed(new Place(0, 0, 4, 58)),
             text("combo", "Combo", "Hits in a row without being hit back", false, new Place(0, 0, 96, 4), "combo", "3",
                 game -> hits.combo()),

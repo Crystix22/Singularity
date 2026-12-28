@@ -10,7 +10,7 @@ import java.util.List;
 /** One feature that can be turned on and off. */
 public abstract class Module {
     public enum Kind {
-        HUD("HUD"), PLAY("Gameplay"), LOOK("Visual");
+        HUD("HUD"), PLAY("Gameplay"), LOOK("Visual"), MENUS("Menus");
 
         public final String name;
 

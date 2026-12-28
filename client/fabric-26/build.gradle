@@ -4,6 +4,10 @@ plugins {
     id 'net.fabricmc.fabric-loom' version '1.19.7'
 }
 
+// The launcher and the mod come together, so they share a number
+version = providers.fileContents(layout.projectDirectory.file('../../Cargo.toml')).asText.get()
+    .find(/(?m)^version = "(.+?)"/) { all, number -> number }
+
 base {
     archivesName = 'singularity-client-26'
 }
@@ -31,17 +35,36 @@ loom.runs.configureEach {
     }
 }
 
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter {
+            includeGroup 'maven.modrinth'
+        }
+    }
+}
+
 dependencies {
     minecraft 'com.mojang:minecraft:26.4.1'
     implementation 'net.fabricmc:fabric-loader:0.20.1'
     implementation 'net.fabricmc.fabric-api:fabric-api:0.170.1+26.4.1'
     implementation project(':core')
+    // Only to show its settings in our menu. It's never put in our jar, and we do without when it isn't there.
+    compileOnly 'maven.modrinth:sodium:mc26.4-0.9.4-fabric'
 }
 
 // Minecraft wants a file for every size of a font. Without this the text would be blurry.
 abstract class FontFiles extends DefaultTask {
     @Input
     final List<Integer> sizes = [*8..24, *(26..40).step(2), 44, 48, 56, 64]
+
+    /** Only for our name on the title screen. */
+    @Input
+    final List<Integer> big = [72, 80, 88, 96, 112, 128, 144]
 
     @OutputDirectory
     abstract DirectoryProperty getInto()
@@ -51,7 +74,7 @@ abstract class FontFiles extends DefaultTask {
         def folder = into.get().dir('assets/singularity/font').asFile
         folder.mkdirs()
         [body: 'saira', title: 'michroma'].each { name, file ->
-            sizes.each { size ->
+            (name == 'title' ? sizes + big : sizes).each { size ->
                 new File(folder, "${name}_${size}.json").text = JsonOutput.toJson([providers: [
                     [type: 'ttf', file: "singularity:${file}.ttf", size: size, oversample: 1],
                     [type: 'reference', id: 'minecraft:default'],

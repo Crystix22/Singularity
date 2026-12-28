@@ -18,7 +18,7 @@ import java.io.IOException;
 
 /** Connects the core to Minecraft. */
 public final class Singularity implements ClientModInitializer {
-    private static final Logger LOG = LoggerFactory.getLogger("Singularity");
+    public static final Logger LOG = LoggerFactory.getLogger("Singularity");
     public static final Client CLIENT = new Client();
     public static final Bridge GAME = new Bridge();
 
@@ -49,8 +49,12 @@ public final class Singularity implements ClientModInitializer {
                 graphics.pose().popMatrix();
             }
         });
+        TitleLook.register();
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
-        ClientLifecycleEvents.CLIENT_STOPPING.register(minecraft -> save());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(minecraft -> {
+            save();
+            BlackHole.close();
+        });
     }
 
     public static Identifier id(String path) {
@@ -83,6 +87,7 @@ public final class Singularity implements ClientModInitializer {
     }
 
     private void tick(Minecraft minecraft) {
+        BlackHole.tick();
         ClientPacketListener now = minecraft.getConnection();
         if (now != connection) {
             connection = now;
@@ -105,7 +110,7 @@ public final class Singularity implements ClientModInitializer {
     public static void key(String name, boolean down) {
         if (CLIENT.opensMenu(name, down) && free()) {
             Minecraft minecraft = Minecraft.getInstance();
-            minecraft.execute(() -> minecraft.gui.setScreen(new MenuScreen()));
+            minecraft.execute(() -> minecraft.gui.setScreen(new MenuScreen(null)));
         }
     }
 }

@@ -35,7 +35,7 @@ public final class RealGame implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        if (System.getenv("SPEED") != null) {
+        if (System.getenv("SPEED") != null || System.getenv("MENUS") != null || System.getenv("VIDEO") != null) {
             return;
         }
         game = context;

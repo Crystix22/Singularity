@@ -14,10 +14,10 @@ public final class Boost extends Module {
     /** Ticks between looking at the FPS. Minecraft counts them once a second. */
     private static final int WAIT = 20;
 
-    private final Choice strength = new Choice("strength", "Strength", "Light", "Medium", "Strong").usually(1);
-    private final Switch auto = new Switch("auto", "Only when FPS is low", true);
-    private final Slider goal = new Slider("goal", "FPS to aim for", 30, 360, 10, "", 140);
-    private final Switch particles = new Switch("particles", "Fewer particles", true);
+    public final Choice strength = new Choice("strength", "Strength", "Light", "Medium", "Strong").usually(1);
+    public final Switch auto = new Switch("auto", "Only when FPS is low", true);
+    public final Slider goal = new Slider("goal", "FPS to aim for", 30, 360, 10, "", 140);
+    public final Switch particles = new Switch("particles", "Fewer particles", true);
 
     /** How much of the strength is in use, from 0 to 1. */
     private float level;

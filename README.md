@@ -47,6 +47,9 @@ Every part can be switched on or off, and everything on the screen can be moved 
 - **On the screen:** FPS, coordinates, keystrokes, CPS, armour, potion effects, ping, direction, speed, combo, reach, clock, play time, day, server address and memory
 - **Gameplay:** zoom, toggle sprint and sneak, FPS boost
 - **Visual:** crosshair, block outline, fullbright, time changer, scoreboard size
+- **Menus:** the black hole behind every menu, our own title screen, buttons and lettering, and new video settings
+
+The video settings have Minecraft's options, Sodium's options and our FPS boost in one menu, with a search, and say what each one does and how much FPS it costs. The original menus are one click away. The black hole is drawn live, at a quality your graphics card can keep up with. While you play it is not drawn and its memory is free for the game.
 
 The FPS boost works on top of Sodium and the other performance mods. When your FPS drops below the number you choose, it leaves out particles and whatever is only a few pixels tall. Other players always stay visible.
 
@@ -113,14 +116,14 @@ No normal test uses the internet. To press Play and really download the game (ab
 cargo test -p singularity-launcher real_download -- --ignored --nocapture
 ```
 
-To check the in-game mod in the real game, which opens a Minecraft window for about half a minute:
+To check the in-game mod in the real game, which opens a Minecraft window for about two minutes:
 
 ```
 cd client
 ./gradlew runClientGameTest
 ```
 
-Pictures end up in `client/fabric-26/build/run/clientGameTest/screenshots`. With `SPEED=1` it measures the FPS boost instead, and `WITH_MODS` adds other mods (a list of jars with `;` between them).
+Pictures end up in `client/fabric-26/build/run/clientGameTest/screenshots`. With `MENUS=1` or `VIDEO=1` it only looks at the menus or the video settings, with `SPEED=1` it measures the FPS boost instead, and `WITH_MODS` adds other mods (a list of jars with `;` between them).
 
 ## Keys while testing
 

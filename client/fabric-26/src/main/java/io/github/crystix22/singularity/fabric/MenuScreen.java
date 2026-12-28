@@ -11,12 +11,20 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** Passes the mouse and keyboard on to the core's menu. */
-public final class MenuScreen extends Screen {
-    private final View view = new View(Singularity.CLIENT);
+/** Passes the mouse and keyboard on to one of the core's pages. */
+public class MenuScreen extends Screen {
+    private final View view;
+    private final Screen before;
 
-    public MenuScreen() {
-        super(Component.literal("Singularity"));
+    protected MenuScreen(Component title, View view, Screen before) {
+        super(title);
+        this.view = view;
+        this.before = before;
+    }
+
+    /** The list of mods. `before` is the screen to go back to, if there is one. */
+    public MenuScreen(Screen before) {
+        this(Component.literal("Singularity"), View.mods(Singularity.CLIENT), before);
     }
 
     @Override
@@ -27,6 +35,9 @@ public final class MenuScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
         Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null) {
+            extractPanorama(graphics);
+        }
         float scale = minecraft.getWindow().getGuiScale();
         view.input.x = (float) minecraft.mouseHandler.getScaledXPos(minecraft.getWindow()) * scale;
         view.input.y = (float) minecraft.mouseHandler.getScaledYPos(minecraft.getWindow()) * scale;
@@ -81,6 +92,11 @@ public final class MenuScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.gui.setScreen(before);
     }
 
     @Override

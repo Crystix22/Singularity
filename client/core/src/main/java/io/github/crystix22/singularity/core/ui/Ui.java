@@ -131,4 +131,24 @@ final class Ui {
         pen.round(x + 3 + 16 * slide, y + 3, 14, 14, 7, Colours.mix(0xFFC8CBD3, Colours.BLACK, slide));
         return hot && input.pressed;
     }
+
+    boolean onSlider(float left, float middle, float length) {
+        return over(left - 10, middle - 14, length + 20, 28);
+    }
+
+    /** `t` is how far the knob is, from 0 to 1. */
+    void slider(float left, float middle, float length, float t, boolean held) {
+        pen.round(left, middle - 1.5f, length, 3, 1.5f, 0x38FFFFFF);
+        pen.round(left, middle - 1.5f, length * t, 3, 1.5f, Colours.WHITE);
+        float r = held || onSlider(left, middle, length) ? 8 : 6.5f;
+        pen.round(left + length * t - r, middle - r, 2 * r, 2 * r, r, Colours.WHITE);
+    }
+
+    /** A small arrowhead. */
+    void arrow(float x, float middle, boolean left, int argb) {
+        for (int i = 0; i < 9; i++) {
+            float off = Math.abs(i - 4) * 0.9f - 1.8f;
+            pen.rect(x + (left ? off : -off) - 0.8f, middle + (i - 4) - 0.5f, 1.6f, 1, argb);
+        }
+    }
 }

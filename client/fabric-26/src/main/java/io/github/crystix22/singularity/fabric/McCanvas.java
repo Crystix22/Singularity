@@ -25,6 +25,7 @@ final class McCanvas implements Canvas {
     private static final int[] SIZES = {
         8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 28, 30, 32, 34, 36, 38, 40, 44, 48, 56, 64,
     };
+    private static final int[] BIG = {72, 80, 88, 96, 112, 128, 144};
     private static final Map<String, Style> STYLES = new HashMap<>();
     /** Minecraft draws text with its feet this far below the place you give. */
     private static final int ASCENT = 7;
@@ -34,6 +35,8 @@ final class McCanvas implements Canvas {
     private final float guiScale;
     private final int width;
     private final int height;
+    /** What the screen we are drawn in has cut off already. */
+    private final ScreenRectangle outer;
     private ScreenRectangle clip;
     private int[] shapes = new int[320];
     private int used;
@@ -45,6 +48,8 @@ final class McCanvas implements Canvas {
         this.guiScale = minecraft.getWindow().getGuiScale();
         this.width = minecraft.getWindow().getWidth();
         this.height = minecraft.getWindow().getHeight();
+        this.outer = graphics.textRenderer().defaultParameters().scissor();
+        this.clip = outer;
         graphics.pose().pushMatrix();
         graphics.pose().scale(1 / guiScale);
     }
@@ -94,9 +99,16 @@ final class McCanvas implements Canvas {
         }
     }
 
-    private static int nearest(int size) {
-        int best = SIZES[0];
-        for (int each : SIZES) {
+    private static int nearest(Face face, int size) {
+        if (face == Face.TITLE && size > 68) {
+            return nearest(BIG, size);
+        }
+        return nearest(SIZES, size);
+    }
+
+    private static int nearest(int[] sizes, int size) {
+        int best = sizes[0];
+        for (int each : sizes) {
             if (Math.abs(each - size) < Math.abs(best - size)) {
                 best = each;
             }
@@ -104,10 +116,13 @@ final class McCanvas implements Canvas {
         return best;
     }
 
+    static Style style(Face face, int size) {
+        String name = (face == Face.TITLE ? "title_" : "body_") + nearest(face, size);
+        return STYLES.computeIfAbsent(name, path -> Style.EMPTY.withFont(new FontDescription.Resource(Singularity.id(path))));
+    }
+
     private static Component words(String text, Face face, int size) {
-        String name = (face == Face.TITLE ? "title_" : "body_") + nearest(size);
-        return Component.literal(text).withStyle(STYLES.computeIfAbsent(name,
-            path -> Style.EMPTY.withFont(new FontDescription.Resource(Singularity.id(path)))));
+        return Component.literal(text).withStyle(style(face, size));
     }
 
     @Override
@@ -151,7 +166,7 @@ final class McCanvas implements Canvas {
     public void unclip() {
         flush();
         graphics.disableScissor();
-        clip = null;
+        clip = outer;
     }
 
     @Override

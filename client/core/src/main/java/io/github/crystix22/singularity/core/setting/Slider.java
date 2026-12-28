@@ -8,7 +8,7 @@ import java.util.Locale;
 public final class Slider extends Setting {
     public final float least;
     public final float most;
-    private final float step;
+    public final float step;
     private final String unit;
     private final float usual;
     private float value;

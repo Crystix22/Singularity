@@ -51,7 +51,12 @@ final class Menu {
 
     Next frame(Ui ui, Game game) {
         shown = ui.glide(shown, 1);
-        dust.draw(ui, shown);
+        if (game == null && client.space.on) {
+            // The real one is already behind us
+            ui.pen.rect(0, 0, ui.width, ui.height, Colours.fade(0x70040407, shown));
+        } else {
+            dust.draw(ui, shown);
+        }
         if (!ui.input.down) {
             dragging = null;
         }
@@ -309,21 +314,16 @@ final class Menu {
     }
 
     private void slider(Ui ui, Slider it, float right, float middle) {
-        float long_ = 200;
-        float left = right - 56 - long_;
-        if (ui.clicked(left - 10, middle - 14, long_ + 20, 28)) {
+        float length = 200;
+        float left = right - 56 - length;
+        if (ui.input.pressed && ui.onSlider(left, middle, length)) {
             dragging = it;
         }
         if (dragging == it) {
-            float t = Math.max(0, Math.min(1, (ui.mouseX() - left) / long_));
+            float t = Math.max(0, Math.min(1, (ui.mouseX() - left) / length));
             it.set(it.least + (it.most - it.least) * t);
         }
-        float t = (it.get() - it.least) / (it.most - it.least);
-        ui.pen.round(left, middle - 1.5f, long_, 3, 1.5f, 0x38FFFFFF);
-        ui.pen.round(left, middle - 1.5f, long_ * t, 3, 1.5f, Colours.WHITE);
-        boolean big = dragging == it || ui.over(left - 10, middle - 14, long_ + 20, 28);
-        float r = big ? 8 : 6.5f;
-        ui.pen.round(left + long_ * t - r, middle - r, 2 * r, 2 * r, r, Colours.WHITE);
+        ui.slider(left, middle, length, (it.get() - it.least) / (it.most - it.least), dragging == it);
         ui.text(it.words(), 15, right, middle, 1, Colours.WHITE);
     }
 

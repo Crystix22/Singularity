@@ -6,7 +6,9 @@
   "entrypoints": {
     "client": ["io.github.crystix22.singularity.test.SpeedTest"],
     "fabric-client-gametest": [
+      "io.github.crystix22.singularity.test.Menus",
       "io.github.crystix22.singularity.test.RealGame",
+      "io.github.crystix22.singularity.test.VideoMenu",
       "io.github.crystix22.singularity.test.SpeedTest"
     ]
   }

@@ -15,6 +15,7 @@ public interface Canvas {
 
     float textWidth(String text, Face face, int size);
 
+    /** Minecraft rounds this to its own pixels, which are {@link #guiScale} real ones. */
     void clip(int x, int y, int width, int height);
 
     void unclip();
