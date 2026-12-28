@@ -19,6 +19,9 @@ serde.workspace = true
 singularity-scene.workspace = true
 wgpu.workspace = true
 
+[build-dependencies]
+winresource.workspace = true
+
 [dev-dependencies]
 png.workspace = true
 pollster.workspace = true

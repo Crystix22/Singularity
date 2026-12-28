@@ -17,10 +17,14 @@ use std::sync::Arc;
 use eframe::egui;
 
 fn main() -> eframe::Result {
+    // For the taskbar and Alt+Tab. The 48 pixel one is drawn bolder, so it survives being shrunk.
+    let icon = include_bytes!("../../../assets/icon/48.png");
+    let icon = eframe::icon_data::from_png_bytes(icon).expect("the icon is a good PNG");
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Singularity")
             .with_app_id("Singularity")
+            .with_icon(icon)
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([900.0, 620.0])
             .with_decorations(false),

@@ -1,3 +1,5 @@
+<img src="assets/icon/256.png" width="112" alt="The Singularity icon: a black hole with an orange and blue-white disk">
+
 # Singularity
 
 A desktop launcher for Minecraft: Java Edition, written in Rust, with a black hole you fall into when you press Play.
@@ -48,7 +50,7 @@ There is no server yet, so accounts, reports and votes stay on your PC. Password
 |---|---|
 | `crates/launcher` | The app: window and interface |
 | `crates/scene` | The black hole: shaders, camera, events, intro |
-| `assets` | Fonts and icons, with their licences |
+| `assets` | The app icon, and the fonts and interface icons with their licences |
 
 ## Building
 
@@ -62,6 +64,12 @@ To save pictures of the scene without opening a window:
 
 ```
 cargo run --release -p singularity-scene --example snapshot -- some-folder menu intro:5.7 star:15
+```
+
+To draw the app icon again after changing `crates/scene/examples/icon.rs`:
+
+```
+cargo run --release -p singularity-scene --example icon -- assets/icon
 ```
 
 `wgpu` has to stay on the version that `egui-wgpu` uses.
