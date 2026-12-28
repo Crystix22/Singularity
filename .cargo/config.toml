@@ -1,0 +1,3 @@
+# Put Microsoft's C++ runtime inside the EXE, so it runs on PCs that do not have it installed
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

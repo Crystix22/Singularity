@@ -1,0 +1,74 @@
+# Every push to main: test and build at the same time, then publish Singularity.exe on the Releases page.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, so releases come out in order
+concurrency:
+  group: release
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: test-${{ hashFiles('Cargo.lock', '.cargo/config.toml') }}
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      SINGULARITY_BUILD: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: build-${{ hashFiles('Cargo.lock', '.cargo/config.toml') }}
+      - run: cargo build --release --locked
+      - run: ./scripts/package.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: out
+          retention-days: 7
+
+  publish:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - run: |
+          version=$(cat version.txt)
+          gh release create "v$version" Singularity.exe third-party-licences.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Singularity $version" --notes-file notes.md --latest
+        env:
+          GH_TOKEN: ${{ github.token }}

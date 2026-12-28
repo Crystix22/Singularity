@@ -1,4 +1,5 @@
 /target
+/out
 *.log
 
 # Early mock-ups, kept on this computer only
