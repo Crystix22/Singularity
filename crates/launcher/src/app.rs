@@ -1,13 +1,19 @@
-//! The launcher window: the scene, the Play button and the intro title.
+//! The launcher window: the scene, the bar along the top, the Play button and the intro title.
 
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Align2, Color32, CursorIcon, Event as Input, Id, Key, PointerButton, Pos2, Rect,
-    Response, Sense, Ui, ViewportCommand, pos2, vec2,
+    self, Align2, Area, Color32, CursorIcon, Event as Input, Id, Key, Mesh, Order, PointerButton,
+    Popup, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder, ViewportCommand, WidgetInfo,
+    emath::TSTransform, pos2, vec2,
 };
 use singularity_scene::{Event, Layout, Scene};
 
+use crate::data::{Data, version};
+use crate::pages::feedback::Feedback;
+use crate::pages::home::Home;
+use crate::pages::sign_in::SignIn;
+use crate::pages::{Action, Page, notifications, settings as settings_page};
 use crate::settings::Settings;
 use crate::sound::Sound;
 use crate::theme::{self, DIM, WHITE, icon};
@@ -15,15 +21,31 @@ use crate::{picture, window};
 
 const BAR: f32 = 68.0;
 const MARGIN: f32 = 34.0;
+const FOOTER: f32 = 46.0;
+/// Where the launcher keeps [`Data`].
+const DATA_KEY: &str = "data";
 /// Seconds without input before the camera starts making its own film.
 const IDLE: f32 = 45.0;
 /// Seconds the preview dive takes. Later this will follow the real download.
 const DIVE: f32 = 7.0;
+/// Seconds the page takes to be swallowed after pressing Play.
+const SWALLOW: f32 = 1.5;
 
 pub struct App {
     scene: Scene,
     sound: Option<Sound>,
     settings: Settings,
+    data: Data,
+    page: Page,
+    /// Seconds since the page changed, to ease it in.
+    page_age: f32,
+    home: Home,
+    feedback: Feedback,
+    settings_tab: settings_page::Tab,
+    sign_in: SignIn,
+    /// A short message at the bottom, and how long it has left.
+    say: Option<(String, f32)>,
+    browse: bool,
     last: Instant,
     /// How visible the menu is, from 0 to 1.
     menu: f32,
@@ -46,10 +68,15 @@ impl App {
             .storage
             .and_then(|s| eframe::get_value(s, eframe::APP_KEY))
             .unwrap_or_default();
-        Self::with(settings, Sound::new())
+        let data = cc
+            .storage
+            .and_then(|s| eframe::get_value(s, DATA_KEY))
+            .unwrap_or_default();
+        Self::with(settings, data, Sound::new())
     }
 
-    fn with(mut settings: Settings, sound: Option<Sound>) -> Self {
+    fn with(mut settings: Settings, mut data: Data, sound: Option<Sound>) -> Self {
+        data.prepare(&version());
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(1, |t| t.as_millis() as u64);
@@ -63,6 +90,15 @@ impl App {
             scene,
             sound,
             settings,
+            data,
+            page: Page::Home,
+            page_age: 0.0,
+            home: Home::default(),
+            feedback: Feedback::default(),
+            settings_tab: Default::default(),
+            sign_in: SignIn::default(),
+            say: None,
+            browse: false,
             last: Instant::now(),
             menu: 0.0,
             title: 0.0,
@@ -75,6 +111,32 @@ impl App {
         }
     }
 
+    fn on_home(&self) -> bool {
+        self.page == Page::Home && self.data.account.is_some()
+    }
+
+    fn open(&mut self, page: Page) {
+        if page != self.page {
+            self.page = page;
+            self.page_age = 0.0;
+        }
+    }
+
+    /// The part of the window a page can use. The black hole gets the rest.
+    fn page_rect(&self, all: Rect) -> Rect {
+        let width = if self.on_home() {
+            home_width(all)
+        } else if self.data.account.is_none() {
+            (all.width() * 0.4).clamp(340.0, 420.0)
+        } else {
+            (all.width() * 0.52).clamp(560.0, 680.0)
+        };
+        Rect::from_min_max(
+            pos2(all.left() + MARGIN, all.top() + BAR + 14.0),
+            pos2(all.left() + MARGIN + width, all.bottom() - FOOTER),
+        )
+    }
+
     fn layout(&self, ui: &Ui, all: Rect) -> Layout {
         let pointer = ui.input(|i| i.pointer.latest_pos()).map_or([0.0; 2], |p| {
             let from_centre = (p - all.center()) / all.size();
@@ -83,12 +145,20 @@ impl App {
                 from_centre.y.clamp(-0.5, 0.5),
             ]
         });
+        // The hole sits in the middle of whatever the page leaves free
+        let left = self.page_rect(all).right() - all.left() + 20.0;
+        let radius = (all.height() * 0.1275).clamp(80.0, 120.0);
+        let (x, radius) = if self.on_home() {
+            ((left + all.width() - MARGIN) / 2.0, radius)
+        } else {
+            ((left + all.width()) / 2.0 + 20.0, radius * 0.85)
+        };
         Layout {
             size: [all.width(), all.height()],
-            hole: [all.width() * 0.5, all.height() * 0.5],
-            hole_radius: (all.height() * 0.1275).clamp(80.0, 120.0),
+            hole: [x, (BAR + all.height() - FOOTER) / 2.0],
+            hole_radius: radius,
             pixels_per_point: ui.pixels_per_point(),
-            words: false,
+            words: true,
             grid: false,
             pointer,
         }
@@ -115,11 +185,21 @@ impl App {
             if after > 2.6 {
                 self.play = None;
                 self.scene.flash = 0.0;
+                self.page_age = 0.0;
+                self.tell("That was a preview. Singularity can't start Minecraft yet.");
             }
         }
         self.scene.update(dt, layout);
         self.idle += dt;
+        self.page_age += dt;
+        if let Some((_, left)) = &mut self.say {
+            *left -= dt;
+            if *left <= 0.0 {
+                self.say = None;
+            }
+        }
         if self.idle > IDLE
+            && self.on_home()
             && self.play.is_none()
             && self.scene.intro_time().is_none()
             && !self.scene.cinema()
@@ -139,15 +219,20 @@ impl App {
         ease(&mut self.title, self.scene.show_title(), 2.6);
         ease(&mut self.bars, filming, 3.0);
         if let Some(sound) = &self.sound {
+            let on = self.settings.sound && !self.background;
             sound.set(
-                self.settings.sound && !self.background,
+                if on { self.settings.volume } else { 0.0 },
                 self.scene.fall,
                 self.scene.boom,
             );
         }
     }
 
-    /// Keys: 1 to 5 fire events, I and S replay the intro, C is cinematic view, P changes the colours, M mutes.
+    fn tell(&mut self, words: &str) {
+        self.say = Some((words.into(), 5.0));
+    }
+
+    /// Keys on the Home page: 1 to 5 fire events, I and S replay the intro, C is cinematic view, P changes the colours, M mutes.
     fn keys(&mut self, ui: &Ui, layout: &Layout) {
         let (acted, moved, keys) = ui.input(|i| {
             let acted = i.events.iter().any(|e| {
@@ -191,6 +276,16 @@ impl App {
             self.scene.set_cinema(false);
             return;
         }
+        // Letters typed into a box are not shortcuts
+        if ui.ctx().text_edit_focused() || Popup::is_any_open(ui.ctx()) || self.play.is_some() {
+            return;
+        }
+        if !self.on_home() {
+            if self.data.account.is_some() && keys.contains(&Key::Escape) {
+                self.open(Page::Home);
+            }
+            return;
+        }
         for key in keys {
             match key {
                 Key::Num1 => self.scene.fire(Event::Star, layout),
@@ -212,6 +307,20 @@ impl App {
         let painter = ui.painter();
         let white = WHITE.gamma_multiply(self.menu);
         let y = all.top() + BAR / 2.0;
+        // Jets and supernovas can be as bright as the words
+        let mut dark = Mesh::default();
+        for (y, alpha) in [
+            (all.top(), 130),
+            (all.top() + BAR, 80),
+            (all.top() + BAR * 2.4, 0),
+        ] {
+            for x in [all.left(), all.right()] {
+                let colour = Color32::from_black_alpha(alpha).gamma_multiply(self.menu);
+                dark.colored_vertex(pos2(x, y), colour);
+            }
+        }
+        fill_strips(&mut dark);
+        painter.add(dark);
         theme::logo(
             painter,
             Rect::from_center_size(pos2(all.left() + MARGIN + 18.0, y), vec2(36.0, 36.0)),
@@ -226,6 +335,10 @@ impl App {
             2.6,
             white,
         );
+
+        if self.data.account.is_some() {
+            self.navigation(ui, all, y);
+        }
 
         let maximised = window::is_maximised(ui.ctx());
         let sound = if self.settings.sound {
@@ -267,12 +380,66 @@ impl App {
         }
     }
 
+    fn navigation(&mut self, ui: &Ui, all: Rect, y: f32) {
+        const GAP: f32 = 26.0;
+        let painter = ui.painter();
+        let words = Page::ALL.map(|(page, name)| {
+            let words =
+                painter.layout_no_wrap(name.into(), theme::body(15.0), Color32::PLACEHOLDER);
+            (page, name, words)
+        });
+        let width = words.iter().map(|w| w.2.size().x + GAP).sum::<f32>() - GAP;
+        let mut x = all.center().x - width / 2.0;
+        let mut open = None;
+        for (page, name, words) in words {
+            let size = words.size();
+            let rect = Rect::from_min_size(pos2(x, y - 18.0), vec2(size.x, 36.0));
+            let response = ui
+                .interact(
+                    rect.expand2(vec2(GAP / 2.0, 0.0)),
+                    Id::unique(name),
+                    Sense::click(),
+                )
+                .on_hover_cursor(CursorIcon::PointingHand);
+            let current = page == self.page;
+            response.widget_info(|| WidgetInfo::selected(Role::Tab, true, current, name));
+            let bright = current || response.hovered() || response.has_focus();
+            let colour = if bright { WHITE } else { DIM }.gamma_multiply(self.menu);
+            painter.galley(pos2(x, y - size.y / 2.0), words, colour);
+            if page == Page::Notifications && self.data.unread() > 0 {
+                let dot = pos2(rect.right() + 6.0, y - 6.0);
+                painter.circle_filled(dot, 3.0, WHITE.gamma_multiply(self.menu));
+            }
+            if current {
+                // The line slides along to the page you pick
+                let id = Id::unique("page line");
+                let from = ui.ctx().animate_value_with_time(id, x, 0.25);
+                let wide = ui
+                    .ctx()
+                    .animate_value_with_time(id.with("width"), size.x, 0.25);
+                painter.rect_filled(
+                    Rect::from_min_size(pos2(from, rect.bottom() - 1.0), vec2(wide, 1.5)),
+                    0.0,
+                    WHITE.gamma_multiply(self.menu),
+                );
+            }
+            if response.clicked() {
+                open = Some(page);
+            }
+            x += size.x + GAP;
+        }
+        if let Some(page) = open {
+            self.open(page);
+        }
+    }
+
     fn icon_button(&self, ui: &Ui, centre: Pos2, icon: char, name: &str) -> Response {
         let rect = Rect::from_center_size(centre, vec2(34.0, 36.0));
         let response = ui
             .interact(rect, Id::unique(name), Sense::click())
             .on_hover_text(name)
             .on_hover_cursor(CursorIcon::PointingHand);
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
         let colour = if response.hovered() || response.has_focus() {
             WHITE
         } else {
@@ -288,6 +455,91 @@ impl App {
         response
     }
 
+    /// The current page, on its own layer so it can slide in and be pulled into the hole.
+    fn show_page(&mut self, ui: &Ui, all: Rect, layout: &Layout) {
+        let ease_out = |t: f32| 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3);
+        let come = ease_out(self.page_age / 0.45);
+        let mut opacity = self.menu * come;
+        let mut place = TSTransform::from_translation(vec2(0.0, 16.0 * (1.0 - come)));
+        if let Some(t) = self.play {
+            let t = t / SWALLOW;
+            if t >= 1.0 {
+                return;
+            }
+            let hole = all.min + vec2(layout.hole[0], layout.hole[1]);
+            let size = 1.0 - t * t * t;
+            place = TSTransform::new(hole.to_vec2() * (1.0 - size), size);
+            opacity = 1.0 - ((t - 0.6) / 0.4).max(0.0);
+        }
+        let rect = self.page_rect(all);
+        let (page, signed_in) = (self.page, self.data.account.is_some());
+        let mut out = Vec::new();
+        let area = Area::new(Id::unique("page"))
+            .order(Order::Middle)
+            // No bigger than the page, or it would cover the bar along the top
+            .fixed_pos(rect.min)
+            .constrain(false)
+            .movable(false)
+            .fade_in(false)
+            .enabled(self.play.is_none() && self.menu > 0.5);
+        let layer = area.layer();
+        area.show(ui.ctx(), |ui| {
+            ui.set_opacity(opacity);
+            // Each page keeps its own scroll positions
+            let builder = UiBuilder::new()
+                .max_rect(rect)
+                .id_salt((page as u8, signed_in));
+            ui.scope_builder(builder, |ui| {
+                if !signed_in {
+                    if let Some(account) = self.sign_in.show(ui, &mut self.data) {
+                        self.say = Some((format!("Welcome, {}", account.username), 5.0));
+                        self.data.account = Some(account);
+                        self.page = Page::Home;
+                        self.page_age = 0.0;
+                    }
+                    return;
+                }
+                match page {
+                    Page::Home => self.home.show(ui, &mut self.data),
+                    Page::Feedback => self.feedback.show(ui, &mut self.data, &mut out),
+                    Page::Notifications => notifications::show(ui, &mut self.data),
+                    Page::Settings => settings_page::show(
+                        ui,
+                        &mut self.settings_tab,
+                        &mut self.settings,
+                        &mut self.data,
+                        &mut out,
+                    ),
+                }
+            });
+        });
+        ui.ctx().set_transform_layer(layer, place);
+        for action in out {
+            match action {
+                Action::Say(words) => self.tell(&words),
+                Action::Fire(event) => self.scene.fire(event, layout),
+                Action::Intro(short) => self.scene.play_intro(short),
+                Action::BrowseForLog => self.browse = true,
+                Action::SignOut => {
+                    self.data.account = None;
+                    self.page = Page::Home;
+                    self.page_age = 0.0;
+                }
+            }
+        }
+    }
+
+    /// A log dropped on the window goes into a crash report.
+    fn take_dropped_file(&mut self, ui: &Ui) {
+        let Some(file) = ui.input(|i| i.raw.dropped_files.first().cloned()) else {
+            return;
+        };
+        if self.data.account.is_some() && self.play.is_none() {
+            self.open(Page::Feedback);
+            self.feedback.attach(file.path());
+        }
+    }
+
     fn play_button(&mut self, ui: &Ui, layout: &Layout) {
         let centre = ui.max_rect().min + vec2(layout.hole[0], layout.hole[1]);
         let r = layout.hole_radius;
@@ -300,17 +552,29 @@ impl App {
             && ui
                 .input(|i| i.pointer.latest_pos())
                 .is_some_and(|p| p.distance(centre) < r);
+        button.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Play"));
         self.scene.hover = f32::from(u8::from(over));
         if over {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         }
-        if button.clicked_by(PointerButton::Primary) && self.play.is_none() {
+        if button.clicked_by(PointerButton::Primary)
+            && self.play.is_none()
+            && !Popup::is_any_open(ui.ctx())
+        {
             self.play = Some(0.0);
         }
         let (big, small, alpha) = match self.play {
-            Some(t) if t < DIVE => (format!("{}%", (t / DIVE * 100.0) as u32), "Preview", 1.0),
+            Some(t) if t < DIVE => (
+                format!("{}%", (t / DIVE * 100.0) as u32),
+                "Preview".to_owned(),
+                1.0,
+            ),
             Some(_) => return,
-            None => ("PLAY".to_owned(), "Preview", self.menu),
+            None => (
+                "PLAY".to_owned(),
+                self.data.profile().summary(),
+                self.menu * (self.page_age / 0.45).min(1.0),
+            ),
         };
         let stretch = ui.ctx().animate_bool_with_time(
             Id::unique("play stretch"),
@@ -387,22 +651,29 @@ impl App {
 
     fn footer(&self, ui: &Ui, all: Rect) {
         let y = all.bottom() - 23.0;
-        let legal = "Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.";
-        ui.painter().text(
+        let legal = ui.painter().text(
             pos2(all.left() + MARGIN, y),
             Align2::LEFT_CENTER,
-            legal,
+            settings_page::LEGAL,
             theme::body(13.0),
             Color32::from_rgb(0x8B, 0x8F, 0x9B).gamma_multiply(self.menu),
         );
-        if let Some(caption) = self.scene.caption() {
-            ui.painter().text(
-                pos2(all.right() - MARGIN, y),
-                Align2::RIGHT_CENTER,
-                caption,
-                theme::body(13.0),
-                WHITE.gamma_multiply(self.menu),
-            );
+        let said = self.say.as_ref().map(|(words, _)| words.as_str());
+        if let Some(caption) = said.or(self.scene.caption()) {
+            let white = WHITE.gamma_multiply(self.menu);
+            let words = ui
+                .painter()
+                .layout_no_wrap(caption.to_owned(), theme::body(13.0), white);
+            let mut place =
+                Align2::RIGHT_CENTER.anchor_size(pos2(all.right() - MARGIN, y), words.size());
+            // In a small window it goes above the legal line, never over it
+            if place.left() < legal.right() + 20.0 {
+                place = place.translate(vec2(0.0, -30.0));
+                let back = theme::PANEL.gamma_multiply(self.menu * 0.9);
+                ui.painter()
+                    .rect_filled(place.expand2(vec2(12.0, 5.0)), 4.0, back);
+            }
+            ui.painter().galley(place.min, words, white);
         }
     }
 }
@@ -455,11 +726,25 @@ impl App {
             window::title_bar(ui, BAR);
         }
         if self.menu > 0.01 && !intro {
+            if !self.on_home() {
+                shade(
+                    ui,
+                    all,
+                    self.page_rect(all),
+                    self.menu * (self.page_age / 0.45).min(1.0),
+                );
+            }
             self.top_bar(ui, all);
             self.footer(ui, all);
         }
-        if self.play.is_some() || (self.menu > 0.5 && !intro) {
-            self.play_button(ui, &layout);
+        if !intro {
+            self.take_dropped_file(ui);
+            if self.play.is_some() || (self.on_home() && self.menu > 0.5) {
+                self.play_button(ui, &layout);
+            }
+            if self.menu > 0.01 || self.play.is_some() {
+                self.show_page(ui, all, &layout);
+            }
         }
     }
 }
@@ -469,12 +754,23 @@ impl eframe::App for App {
         self.check_pause(ctx);
     }
 
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.show(ui);
+        if std::mem::take(&mut self.browse) {
+            let picked = rfd::FileDialog::new()
+                .set_title("Choose a Minecraft log")
+                .add_filter("Logs", &["log", "txt"])
+                .set_parent(frame)
+                .pick_file();
+            if let Some(path) = picked {
+                self.feedback.attach(&path);
+            }
+        }
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, eframe::APP_KEY, &self.settings);
+        eframe::set_value(storage, DATA_KEY, &self.data);
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
@@ -482,179 +778,36 @@ impl eframe::App for App {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::settings::IntroMode;
-    use eframe::egui::{Context, Modifiers, RawInput, ViewportId};
+fn home_width(all: Rect) -> f32 {
+    (all.width() * 0.27).clamp(280.0, 340.0)
+}
 
-    const PLAY: Pos2 = pos2(640.0, 400.0);
-
-    /// The launcher without a real window, driven by a pretend mouse and keyboard.
-    struct Tester {
-        ctx: Context,
-        app: App,
-        time: f64,
-        focused: bool,
-        minimised: bool,
-    }
-
-    impl Tester {
-        fn new(intro: IntroMode) -> Self {
-            let ctx = Context::default();
-            theme::install(&ctx);
-            let mut settings = Settings::default();
-            settings.intro = intro;
-            Self {
-                ctx,
-                app: App::with(settings, None),
-                time: 0.0,
-                focused: true,
-                minimised: false,
-            }
-        }
-
-        fn frame(&mut self, events: Vec<Input>) {
-            self.time += 0.05;
-            // Pretend a whole frame has gone by
-            self.app.last = Instant::now()
-                .checked_sub(Duration::from_millis(50))
-                .unwrap();
-            let mut input = RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0))),
-                time: Some(self.time),
-                events,
-                ..Default::default()
-            };
-            let window = input.viewports.entry(ViewportId::ROOT).or_default();
-            window.focused = Some(self.focused);
-            window.minimized = Some(self.minimised);
-            let mut output = self.ctx.run_ui(input, |ui| {
-                self.app.check_pause(ui.ctx());
-                self.app.show(ui);
-            });
-            // There is no screen to draw to
-            output.textures_delta.clear();
-        }
-
-        fn wait(&mut self, seconds: f32) {
-            for _ in 0..(seconds / 0.05) as usize {
-                self.frame(vec![]);
-            }
-        }
-
-        fn click(&mut self, pos: Pos2) {
-            let button = |pressed| Input::PointerButton {
-                pos,
-                button: PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            };
-            self.frame(vec![Input::PointerMoved(pos)]);
-            self.frame(vec![button(true)]);
-            self.frame(vec![button(false)]);
+/// Darkens the scene behind a wide page so the words are easy to read.
+fn shade(ui: &Ui, all: Rect, page: Rect, strength: f32) {
+    let mut mesh = Mesh::default();
+    for (x, dark) in [
+        (all.left(), 190),
+        (page.right() - 60.0, 165),
+        (page.right() + 170.0, 0),
+    ] {
+        for y in [all.top(), all.bottom()] {
+            mesh.colored_vertex(
+                pos2(x, y),
+                Color32::from_black_alpha(dark).gamma_multiply(strength),
+            );
         }
     }
+    fill_strips(&mut mesh);
+    ui.painter().add(mesh);
+}
 
-    #[test]
-    fn pressing_play_dives_in_and_comes_back_to_the_menu() {
-        let mut t = Tester::new(IntroMode::Off);
-        t.wait(2.0);
-        t.click(PLAY);
-        assert!(t.app.play.is_some(), "Play did nothing");
-        t.wait(5.0);
-        assert!(t.app.scene.fall > 0.5, "only fell to {}", t.app.scene.fall);
-        t.wait(6.0);
-        assert!(t.app.play.is_none());
-        assert_eq!((t.app.scene.fall, t.app.scene.flash), (0.0, 0.0));
-    }
-
-    #[test]
-    fn in_the_background_it_looks_away_then_stops_and_comes_back() {
-        let mut t = Tester::new(IntroMode::Off);
-        t.wait(2.0);
-        t.focused = false;
-        t.wait(2.0);
-        assert!(!t.app.paused, "it should still be turning away");
-        t.wait(3.0);
-        assert!(t.app.paused && t.app.scene.away() == 1.0 && t.app.menu < 0.01);
-        let clock = t.app.scene.clock();
-        t.wait(20.0);
-        assert_eq!(t.app.scene.clock(), clock, "the scene kept moving");
-
-        // The click that brings it back must not press the hidden Play button
-        t.focused = true;
-        t.click(PLAY);
-        assert!(!t.app.paused && t.app.play.is_none());
-        t.wait(3.0);
-        assert_eq!(t.app.scene.away(), 0.0);
-        t.click(PLAY);
-        assert!(t.app.play.is_some(), "Play did not work after coming back");
-    }
-
-    #[test]
-    fn minimising_stops_everything_at_once() {
-        let mut t = Tester::new(IntroMode::Off);
-        t.wait(2.0);
-        (t.focused, t.minimised) = (false, true);
-        t.frame(vec![]);
-        let clock = t.app.scene.clock();
-        t.wait(5.0);
-        assert!(t.app.paused);
-        assert_eq!(t.app.scene.clock(), clock);
-    }
-
-    #[test]
-    fn the_intro_waits_for_you() {
-        let mut t = Tester::new(IntroMode::AlwaysFull);
-        t.wait(3.0);
-        t.focused = false;
-        t.frame(vec![]);
-        let intro = t.app.scene.intro_time();
-        t.wait(20.0);
-        assert_eq!(t.app.scene.intro_time(), intro);
-        t.focused = true;
-        t.wait(1.0);
-        let moved = t.app.scene.intro_time().unwrap() - intro.unwrap();
-        assert!((0.8..1.2).contains(&moved), "jumped ahead by {moved}s");
-    }
-
-    #[test]
-    fn opening_behind_another_window_does_not_leave_it_blank() {
-        let mut t = Tester::new(IntroMode::Off);
-        t.focused = false;
-        t.wait(1.0);
-        assert!(!t.app.paused && t.app.scene.clock() > 0.0);
-    }
-
-    #[test]
-    fn the_buttons_along_the_top_work() {
-        let mut t = Tester::new(IntroMode::Off);
-        t.wait(2.0);
-        let sound = t.app.settings.sound;
-        t.click(pos2(1130.0, 34.0));
-        assert_ne!(t.app.settings.sound, sound, "the sound button did nothing");
-        t.click(pos2(1096.0, 34.0));
-        assert!(t.app.scene.cinema(), "the cinematic button did nothing");
-    }
-
-    #[test]
-    fn a_click_skips_the_intro_without_pressing_play() {
-        let mut t = Tester::new(IntroMode::AlwaysFull);
-        t.wait(1.0);
-        assert!(t.app.scene.intro_time().is_some());
-        t.click(PLAY);
-        assert!(t.app.scene.intro_time().is_none(), "the intro did not skip");
-        assert!(t.app.play.is_none(), "skipping also pressed Play");
-    }
-
-    #[test]
-    fn it_films_itself_when_left_alone_and_stops_when_you_come_back() {
-        let mut t = Tester::new(IntroMode::Off);
-        t.wait(IDLE + 1.0);
-        assert!(t.app.scene.cinema());
-        t.click(PLAY);
-        assert!(!t.app.scene.cinema());
-        assert!(t.app.play.is_none(), "waking it up also pressed Play");
+/// Joins six corners, given in pairs, into two strips.
+fn fill_strips(mesh: &mut Mesh) {
+    for i in [0, 2] {
+        mesh.add_triangle(i, i + 1, i + 2);
+        mesh.add_triangle(i + 1, i + 2, i + 3);
     }
 }
+
+#[cfg(test)]
+mod tests;

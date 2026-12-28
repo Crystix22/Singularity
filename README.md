@@ -6,6 +6,12 @@ A desktop launcher for Minecraft: Java Edition, written in Rust, with a black ho
 
 ![The Singularity window: a black hole with a glowing disk and the word Play in the middle](docs/screenshot.jpg)
 
+## Download
+
+[Get the newest `Singularity.exe`](https://github.com/Crystix22/Singularity/releases/latest). Every change to `main` that passes its tests is published there. It needs 64-bit Windows 10 or 11, and there is nothing to install.
+
+The file is not signed yet, so Windows may show a "Windows protected your PC" message the first time.
+
 ## How it treats your game and your account
 
 This is how sign-in and downloads will work. They are still being built.
@@ -17,12 +23,21 @@ This is how sign-in and downloads will work. They are still being built.
 
 ## Status
 
-Milestone 1 works: a borderless window with the black hole, random events, the intro film, and sound. In the background the camera drifts off to empty stars and then everything pauses. Minimised, it pauses at once. **It cannot launch Minecraft yet.** Play is only a preview of the dive.
+**It cannot launch Minecraft yet.** Play is only a preview of the dive.
+
+What works:
+
+- The black hole, with random events, an intro film and sound. In the background the camera drifts off to empty stars and then everything pauses. Minimised, it pauses at once.
+- Home, with profiles that each keep their own version and setup.
+- Feedback, with a roadmap and a voting board. Logs have sign-in tokens, email addresses, IP addresses and your Windows user name removed.
+- Notifications and Settings.
+
+There is no server yet, so accounts, reports and votes stay on your PC. Passwords are not saved or checked, so do not use a real one.
 
 ## Plan for phase 1
 
 1. **Window and black hole (done):** borderless window, full scene, intro, sound, pausing in the background
-2. **Interface:** Home, Settings, Feedback, Notifications, sign-in
+2. **Interface (done):** Home, Settings, Feedback, Notifications, sign-in
 3. **Game engine:** downloads Minecraft, Java, Fabric and performance mods (1.16.3 to 26.4.1)
 4. **Play:** launches the game, reads logs, spots crashes
 5. **Installer:** setup file and automatic updates
@@ -51,7 +66,17 @@ cargo run --release -p singularity-scene --example snapshot -- some-folder menu 
 
 `wgpu` has to stay on the version that `egui-wgpu` uses.
 
+## Checking the interface
+
+`cargo test` clicks through every page without opening a window. To save a picture of each page as well, set `SHOTS` to a folder and run:
+
+```
+cargo test -p singularity-launcher photos -- --ignored
+```
+
 ## Keys while testing
+
+These work on the Home page.
 
 | Key | What it does |
 |---|---|
@@ -60,6 +85,7 @@ cargo run --release -p singularity-scene --example snapshot -- some-folder menu 
 | `C` | Cinematic view |
 | `P` | Next colours |
 | `M` | Sound on or off |
+| `Esc` | Back to Home, from any page |
 
 ## Licence
 

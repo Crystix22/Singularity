@@ -13,22 +13,36 @@ pub enum IntroMode {
     Off,
 }
 
+/// Names for [`IntroMode`], in the same order.
+pub const INTROS: [&str; 4] = ["Full once", "Always full", "Short", "Off"];
+pub const INTRO_MODES: [IntroMode; 4] = [
+    IntroMode::FullOnce,
+    IntroMode::AlwaysFull,
+    IntroMode::Short,
+    IntroMode::Off,
+];
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub sound: bool,
+    /// From 0 to 1.
+    pub volume: f32,
     pub film: bool,
     pub soft_flashes: bool,
     pub intro: IntroMode,
     pub seen_intro: bool,
-    palette: u8,
-    quality: u8,
+    /// Position in [`PALETTES`].
+    pub palette: usize,
+    /// Position in [`QUALITIES`].
+    pub quality: usize,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             sound: true,
+            volume: 1.0,
             film: true,
             soft_flashes: false,
             intro: IntroMode::default(),
@@ -39,23 +53,28 @@ impl Default for Settings {
     }
 }
 
-const PALETTES: [Palette; 4] = [
-    Palette::Doppler,
-    Palette::TheEnd,
-    Palette::Ember,
-    Palette::Eclipse,
+pub const PALETTES: [(&str, Palette); 4] = [
+    ("Doppler", Palette::Doppler),
+    ("The End", Palette::TheEnd),
+    ("Ember", Palette::Ember),
+    ("Eclipse", Palette::Eclipse),
 ];
-const QUALITIES: [Quality; 4] = [Quality::Auto, Quality::High, Quality::Medium, Quality::Low];
+pub const QUALITIES: [(&str, Quality); 4] = [
+    ("Auto", Quality::Auto),
+    ("High", Quality::High),
+    ("Medium", Quality::Medium),
+    ("Low", Quality::Low),
+];
 
 impl Settings {
     pub fn next_palette(&mut self) {
-        self.palette = (self.palette + 1) % PALETTES.len() as u8;
+        self.palette = (self.palette + 1) % PALETTES.len();
     }
 
     pub fn scene_options(&self) -> Options {
         Options {
-            palette: PALETTES[self.palette as usize % PALETTES.len()],
-            quality: QUALITIES[self.quality as usize % QUALITIES.len()],
+            palette: PALETTES[self.palette % PALETTES.len()].1,
+            quality: QUALITIES[self.quality % QUALITIES.len()].1,
             film: self.film,
             soft_flashes: self.soft_flashes,
         }

@@ -9,16 +9,31 @@ use eframe::egui::{
 
 pub const WHITE: Color32 = Color32::from_rgb(0xF3, 0xF4, 0xF7);
 pub const DIM: Color32 = Color32::from_rgb(0xA2, 0xA6, 0xB1);
+pub const WARN: Color32 = Color32::from_rgb(0xFF, 0x9B, 0x7A);
+pub const LINE: Color32 = Color32::from_rgba_premultiplied(31, 31, 31, 31);
+/// Behind menus that open over the scene.
+pub const PANEL: Color32 = Color32::from_rgb(8, 9, 12);
 
 /// Codes in the Tabler icon font.
 pub mod icon {
+    pub const ADD: char = '\u{eb0b}';
+    pub const ARROW: char = '\u{ea1f}';
+    pub const CHECK: char = '\u{ea5e}';
     pub const CINEMA: char = '\u{eafa}';
+    pub const CIRCLE: char = '\u{ea6b}';
+    pub const CLOCK: char = '\u{ea70}';
     pub const CLOSE: char = '\u{eb55}';
+    pub const DELETE: char = '\u{eb41}';
+    pub const DONE: char = '\u{ea67}';
+    pub const DOWN: char = '\u{ea5f}';
+    pub const EDIT: char = '\u{eb04}';
     pub const MAXIMISE: char = '\u{eb2c}';
     pub const MINIMISE: char = '\u{eaf2}';
     pub const RESTORE: char = '\u{ea7a}';
+    pub const SIGN_OUT: char = '\u{eba8}';
     pub const SOUND_OFF: char = '\u{f1c3}';
     pub const SOUND_ON: char = '\u{eb51}';
+    pub const USER: char = '\u{eb4d}';
 }
 
 pub fn title(size: f32) -> FontId {
@@ -26,6 +41,9 @@ pub fn title(size: f32) -> FontId {
 }
 pub fn icons(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("icons".into()))
+}
+pub fn medium(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("medium".into()))
 }
 pub fn body(size: f32) -> FontId {
     FontId::proportional(size)
@@ -72,7 +90,13 @@ pub fn install(ctx: &Context) {
         );
     }
     ctx.set_fonts(fonts);
-    ctx.set_visuals(Visuals::dark());
+    let mut visuals = Visuals::dark();
+    // Pages switch themselves off while they fade, and should not turn grey as well
+    visuals.disabled_alpha = 1.0;
+    visuals.selection.bg_fill = Color32::from_white_alpha(60);
+    visuals.selection.stroke.color = WHITE;
+    visuals.text_cursor.stroke = Stroke::new(1.5, WHITE);
+    ctx.set_visuals(visuals);
 }
 
 /// Text with a gap between the letters, `spacing` points wide.

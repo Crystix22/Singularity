@@ -2,10 +2,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod data;
+mod logs;
+mod pages;
 mod picture;
 mod settings;
 mod sound;
 mod theme;
+mod widgets;
 mod window;
 
 use std::sync::Arc;

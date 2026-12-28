@@ -13,7 +13,12 @@ path = "src/main.rs"
 eframe.workspace = true
 egui.workspace = true
 egui-wgpu.workspace = true
+rfd.workspace = true
 rodio.workspace = true
 serde.workspace = true
 singularity-scene.workspace = true
 wgpu.workspace = true
+
+[dev-dependencies]
+png.workspace = true
+pollster.workspace = true

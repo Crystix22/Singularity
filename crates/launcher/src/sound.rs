@@ -37,13 +37,9 @@ impl Sound {
         })
     }
 
-    /// `fall` and `boom` go from 0 to 1.
-    pub fn set(&self, on: bool, fall: f32, boom: f32) {
-        let volume = if on {
-            0.22 + fall * 0.5 + boom * 0.75
-        } else {
-            0.0
-        };
+    /// All of these go from 0 to 1.
+    pub fn set(&self, volume: f32, fall: f32, boom: f32) {
+        let volume = volume * (0.22 + fall * 0.5 + boom * 0.75);
         self.goal.volume.store(volume.to_bits(), Relaxed);
         self.goal
             .cutoff
