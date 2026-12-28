@@ -1,0 +1,11 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'singularity-client'
+
+// The core never touches Minecraft. Each folder named fabric-* connects it to some versions.
+include 'core', 'fabric-26'

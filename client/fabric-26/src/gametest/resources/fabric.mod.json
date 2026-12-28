@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "singularity-test",
+  "version": "1",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["io.github.crystix22.singularity.test.SpeedTest"],
+    "fabric-client-gametest": [
+      "io.github.crystix22.singularity.test.RealGame",
+      "io.github.crystix22.singularity.test.SpeedTest"
+    ]
+  }
+}

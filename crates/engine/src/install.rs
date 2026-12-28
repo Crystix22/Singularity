@@ -15,7 +15,7 @@ use crate::java::Java;
 use crate::mojang::{self, Version};
 use crate::progress::{Progress, Stage};
 use crate::web::{self, Web};
-use crate::{Error, Game, Result, fabric, java, modrinth};
+use crate::{Error, Game, Result, fabric, java, modrinth, own_mod};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setup {
@@ -121,7 +121,10 @@ fn run(order: &Order, progress: &Progress) -> Result<Game> {
             classpath.push(file.path.clone());
         }
     }
-    let mod_paths: Vec<PathBuf> = mods.iter().map(|f| f.path.clone()).collect();
+    let mut mod_paths: Vec<PathBuf> = mods.iter().map(|f| f.path.clone()).collect();
+    if order.setup != Setup::Vanilla {
+        mod_paths.extend(own_mod::place(root, &order.minecraft)?);
+    }
 
     let mut files: Vec<File> = libraries.into_iter().map(|(_, file)| file).collect();
     files.push(client);

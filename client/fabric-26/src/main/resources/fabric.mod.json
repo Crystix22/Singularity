@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "singularity",
+  "version": "${version}",
+  "name": "Singularity",
+  "description": "The in-game part of the Singularity launcher: HUD, zoom and more. Press right shift in a world. Not an official Minecraft product.",
+  "authors": ["Crystix22"],
+  "contact": {
+    "sources": "https://github.com/Crystix22/Singularity"
+  },
+  "license": "All rights reserved",
+  "icon": "assets/singularity/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["io.github.crystix22.singularity.fabric.Singularity"]
+  },
+  "mixins": ["singularity.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19",
+    "minecraft": "~26.4.1",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

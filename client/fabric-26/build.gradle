@@ -1,0 +1,89 @@
+import groovy.json.JsonOutput
+
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
+}
+
+base {
+    archivesName = 'singularity-client-26'
+}
+
+// The launcher looks for the jar by name
+jar {
+    archiveVersion = ''
+    from project(':core').sourceSets.main.output
+}
+
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'singularity-test'
+        enableGameTests = false
+        enableClientGameTests = true
+    }
+}
+
+// Other mods to test with, as a list of jars
+loom.runs.configureEach {
+    def others = providers.environmentVariable('WITH_MODS').getOrElse('')
+    if (others) {
+        property 'fabric.addMods', others
+    }
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:26.4.1'
+    implementation 'net.fabricmc:fabric-loader:0.20.1'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.170.1+26.4.1'
+    implementation project(':core')
+}
+
+// Minecraft wants a file for every size of a font. Without this the text would be blurry.
+abstract class FontFiles extends DefaultTask {
+    @Input
+    final List<Integer> sizes = [*8..24, *(26..40).step(2), 44, 48, 56, 64]
+
+    @OutputDirectory
+    abstract DirectoryProperty getInto()
+
+    @TaskAction
+    void write() {
+        def folder = into.get().dir('assets/singularity/font').asFile
+        folder.mkdirs()
+        [body: 'saira', title: 'michroma'].each { name, file ->
+            sizes.each { size ->
+                new File(folder, "${name}_${size}.json").text = JsonOutput.toJson([providers: [
+                    [type: 'ttf', file: "singularity:${file}.ttf", size: size, oversample: 1],
+                    [type: 'reference', id: 'minecraft:default'],
+                ]])
+            }
+        }
+    }
+}
+
+def fontFiles = tasks.register('fontFiles', FontFiles) {
+    into = layout.buildDirectory.dir('generated/fonts')
+}
+
+processResources {
+    def number = project.version.toString()
+    inputs.property 'version', number
+    filesMatching('fabric.mod.json') {
+        expand version: number
+    }
+    from(fontFiles)
+    from('../../assets/fonts') {
+        include 'Saira-Medium.ttf', 'Michroma-Regular.ttf'
+        rename 'Saira-Medium.ttf', 'saira.ttf'
+        rename 'Michroma-Regular.ttf', 'michroma.ttf'
+        into 'assets/singularity/font'
+    }
+    from('../../assets/licences') {
+        include 'Saira-OFL.txt', 'Michroma-OFL.txt'
+        into 'licences'
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+}

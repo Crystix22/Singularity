@@ -1,0 +1,31 @@
+plugins {
+    id 'java'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Comes with every version of Minecraft
+    compileOnly 'com.google.code.gson:gson:2.8.0'
+    testImplementation 'com.google.code.gson:gson:2.8.0'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.14.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Minecraft 1.16 still runs on Java 8
+tasks.named('compileJava') {
+    options.release = 8
+    options.compilerArgs += ['-Xlint:all,-options,-this-escape', '-Werror']
+}
+
+test {
+    useJUnitPlatform()
+}
+
+test {
+    testLogging {
+        exceptionFormat = 'full'
+    }
+}

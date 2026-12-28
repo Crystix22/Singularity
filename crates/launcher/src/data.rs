@@ -138,7 +138,7 @@ pub enum Stage {
     Later,
 }
 
-pub const ROADMAP: [(Stage, &str, &str); 7] = [
+pub const ROADMAP: [(Stage, &str, &str); 8] = [
     (
         Stage::Done,
         "Window and black hole",
@@ -158,6 +158,11 @@ pub const ROADMAP: [(Stage, &str, &str); 7] = [
         Stage::Now,
         "Play",
         "Microsoft sign-in, then starting the game, reading its logs and spotting crashes.",
+    ),
+    (
+        Stage::Now,
+        "In-game mod",
+        "HUD, zoom, FPS boost and more. Works on 26.4.1 first, then older versions.",
     ),
     (
         Stage::Later,

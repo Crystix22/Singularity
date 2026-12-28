@@ -49,6 +49,19 @@ jobs:
             ~/.cargo/registry
             target
           key: build-${{ hashFiles('Cargo.lock', '.cargo/config.toml') }}
+      # The mod first, because it goes inside the EXE. This also runs its tests.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('client/**/*.gradle', 'client/gradle/wrapper/gradle-wrapper.properties') }}
+      - run: ./gradlew.bat --no-daemon build
+        working-directory: client
       - run: cargo build --release --locked
       - run: ./scripts/package.ps1
       - uses: actions/upload-artifact@v7

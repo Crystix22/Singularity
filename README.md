@@ -18,6 +18,7 @@ The file is not signed yet, so Windows may show a "Windows protected your PC" me
 
 - Minecraft and Java are downloaded from Mojang's own servers. Singularity does not share game files or modified copies of the game.
 - Fabric and performance mods are downloaded separately, from where their authors publish them. Mods come from Modrinth.
+- Singularity's own mod is inside the launcher. It only changes what you see on your own screen and how your keys work. Vanilla profiles don't get it.
 - Every download is checked against the hash its publisher gives, and repaired if it does not match.
 - You need to own the game. There is no offline or "cracked" mode, and no way around the ownership check.
 
@@ -32,19 +33,33 @@ What works:
 - The black hole, with random events, an intro film and sound. In the background the camera drifts off to empty stars and then everything pauses. Minimised, it pauses at once.
 - Home, with profiles that each keep their own version, setup, worlds, settings and extra mods.
 - Play, which downloads Minecraft, the right Java, Fabric and mods that suit that version. How far you have fallen is how far the download is. Cancelled downloads carry on where they stopped.
+- The in-game mod for 26.4.1, in Performance and Shaders profiles. Right Shift opens its menu.
 - Settings can check every file and repair damaged ones, or keep the game in another folder.
 - Feedback, with a roadmap and a voting board. Logs have sign-in tokens, email addresses, IP addresses and your Windows user name removed.
 - Notifications.
 
 There is no server yet, so accounts, reports and votes stay on your PC. Passwords are not saved or checked, so do not use a real one.
 
+## The in-game mod
+
+Every part can be switched on or off, and everything on the screen can be moved and resized.
+
+- **On the screen:** FPS, coordinates, keystrokes, CPS, armour, potion effects, ping, direction, speed, combo, reach, clock, play time, day, server address and memory
+- **Gameplay:** zoom, toggle sprint and sneak, FPS boost
+- **Visual:** crosshair, block outline, fullbright, time changer, scoreboard size
+
+The FPS boost works on top of Sodium and the other performance mods. When your FPS drops below the number you choose, it leaves out particles and whatever is only a few pixels tall. Other players always stay visible.
+
+Some servers have rules about mods. Check them before you use fullbright.
+
 ## Plan for phase 1
 
 1. **Window and black hole (done):** borderless window, full scene, intro, sound, pausing in the background
 2. **Interface (done):** Home, Settings, Feedback, Notifications, sign-in
 3. **Game engine (done):** downloads Minecraft, Java, Fabric and performance mods (1.16.3 to 26.4.1)
-4. **Play:** Microsoft sign-in, launches the game, reads logs, spots crashes
-5. **Installer:** setup file and automatic updates
+4. **In-game mod:** works on 26.4.1, older versions are next
+5. **Play:** Microsoft sign-in, launches the game, reads logs, spots crashes
+6. **Installer:** setup file and automatic updates
 
 ## Folders
 
@@ -53,13 +68,20 @@ There is no server yet, so accounts, reports and votes stay on your PC. Password
 | `crates/launcher` | The app: window and interface |
 | `crates/engine` | The game engine: downloads, checks and repairs, and the command that starts Minecraft |
 | `crates/scene` | The black hole: shaders, camera, events, intro |
+| `client/core` | The in-game mod: its menu, HUD and settings. Never touches Minecraft, so every version can share it |
+| `client/fabric-26` | Connects that to Minecraft 26 |
 | `assets` | The app icon, and the fonts and interface icons with their licences |
 
 ## Building
 
 Needs Rust 1.95 or newer, and the Visual Studio C++ build tools on Windows.
 
+The in-game mod is built first, because it goes inside the launcher. That needs Java 25. Without this step the launcher still builds, only without the mod.
+
 ```
+cd client
+./gradlew build
+cd ..
 cargo run --release
 ```
 
@@ -90,6 +112,15 @@ No normal test uses the internet. To press Play and really download the game (ab
 ```
 cargo test -p singularity-launcher real_download -- --ignored --nocapture
 ```
+
+To check the in-game mod in the real game, which opens a Minecraft window for about half a minute:
+
+```
+cd client
+./gradlew runClientGameTest
+```
+
+Pictures end up in `client/fabric-26/build/run/clientGameTest/screenshots`. With `SPEED=1` it measures the FPS boost instead, and `WITH_MODS` adds other mods (a list of jars with `;` between them).
 
 ## Keys while testing
 

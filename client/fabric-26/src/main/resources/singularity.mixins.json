@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "package": "io.github.crystix22.singularity.fabric.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "BlockEntityRenderDispatcherMixin",
+    "CameraMixin",
+    "ClockMixin",
+    "EntityRenderDispatcherMixin",
+    "GameModeMixin",
+    "GuiGraphicsAccess",
+    "HudMixin",
+    "KeyMappingMixin",
+    "KeyboardInputMixin",
+    "LevelRendererMixin",
+    "LightmapMixin",
+    "MouseHandlerMixin",
+    "ParticleEngineMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
