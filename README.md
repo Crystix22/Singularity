@@ -16,23 +16,25 @@ The file is not signed yet, so Windows may show a "Windows protected your PC" me
 
 ## How it treats your game and your account
 
-This is how sign-in and downloads will work. They are still being built.
-
-- You sign in with your own Microsoft account, in your own browser. Singularity never sees your password.
+- Minecraft and Java are downloaded from Mojang's own servers. Singularity does not share game files or modified copies of the game.
+- Fabric and performance mods are downloaded separately, from where their authors publish them. Mods come from Modrinth.
+- Every download is checked against the hash its publisher gives, and repaired if it does not match.
 - You need to own the game. There is no offline or "cracked" mode, and no way around the ownership check.
-- Minecraft is downloaded from Mojang's own servers. Singularity does not share game files or modified copies of the game.
-- Fabric and performance mods are downloaded separately, from where their authors publish them.
+
+Sign-in is still being built. You will sign in with your own Microsoft account, in your own browser, and Singularity will never see your password.
 
 ## Status
 
-**It cannot launch Minecraft yet.** Play is only a preview of the dive.
+**It cannot launch Minecraft yet.** Play downloads everything the game needs, but starting it has to wait for Microsoft to approve Singularity's sign-in.
 
 What works:
 
 - The black hole, with random events, an intro film and sound. In the background the camera drifts off to empty stars and then everything pauses. Minimised, it pauses at once.
-- Home, with profiles that each keep their own version and setup.
+- Home, with profiles that each keep their own version, setup, worlds, settings and extra mods.
+- Play, which downloads Minecraft, the right Java, Fabric and mods that suit that version. How far you have fallen is how far the download is. Cancelled downloads carry on where they stopped.
+- Settings can check every file and repair damaged ones, or keep the game in another folder.
 - Feedback, with a roadmap and a voting board. Logs have sign-in tokens, email addresses, IP addresses and your Windows user name removed.
-- Notifications and Settings.
+- Notifications.
 
 There is no server yet, so accounts, reports and votes stay on your PC. Passwords are not saved or checked, so do not use a real one.
 
@@ -40,8 +42,8 @@ There is no server yet, so accounts, reports and votes stay on your PC. Password
 
 1. **Window and black hole (done):** borderless window, full scene, intro, sound, pausing in the background
 2. **Interface (done):** Home, Settings, Feedback, Notifications, sign-in
-3. **Game engine:** downloads Minecraft, Java, Fabric and performance mods (1.16.3 to 26.4.1)
-4. **Play:** launches the game, reads logs, spots crashes
+3. **Game engine (done):** downloads Minecraft, Java, Fabric and performance mods (1.16.3 to 26.4.1)
+4. **Play:** Microsoft sign-in, launches the game, reads logs, spots crashes
 5. **Installer:** setup file and automatic updates
 
 ## Folders
@@ -49,6 +51,7 @@ There is no server yet, so accounts, reports and votes stay on your PC. Password
 | Folder | What is in it |
 |---|---|
 | `crates/launcher` | The app: window and interface |
+| `crates/engine` | The game engine: downloads, checks and repairs, and the command that starts Minecraft |
 | `crates/scene` | The black hole: shaders, camera, events, intro |
 | `assets` | The app icon, and the fonts and interface icons with their licences |
 
@@ -82,6 +85,12 @@ cargo run --release -p singularity-scene --example icon -- assets/icon
 cargo test -p singularity-launcher photos -- --ignored
 ```
 
+No normal test uses the internet. To press Play and really download the game (about 730 MB), set `GAME` to an empty folder and run:
+
+```
+cargo test -p singularity-launcher real_download -- --ignored --nocapture
+```
+
 ## Keys while testing
 
 These work on the Home page.
@@ -93,7 +102,7 @@ These work on the Home page.
 | `C` | Cinematic view |
 | `P` | Next colours |
 | `M` | Sound on or off |
-| `Esc` | Back to Home, from any page |
+| `Esc` | Back to Home, from any page. Cancels a download. |
 
 ## Licence
 

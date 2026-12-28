@@ -16,6 +16,7 @@ egui-wgpu.workspace = true
 rfd.workspace = true
 rodio.workspace = true
 serde.workspace = true
+singularity-engine.workspace = true
 singularity-scene.workspace = true
 wgpu.workspace = true
 
@@ -23,5 +24,6 @@ wgpu.workspace = true
 winresource.workspace = true
 
 [dev-dependencies]
+singularity-engine = { workspace = true, features = ["testing"] }
 png.workspace = true
 pollster.workspace = true

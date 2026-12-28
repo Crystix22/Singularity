@@ -1,5 +1,6 @@
 //! The launcher window: the scene, the bar along the top, the Play button and the intro title.
 
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
@@ -7,6 +8,7 @@ use eframe::egui::{
     Popup, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder, ViewportCommand, WidgetInfo,
     emath::TSTransform, pos2, vec2,
 };
+use singularity_engine::{Install, Order as Wanted};
 use singularity_scene::{Event, Layout, Scene};
 
 use crate::data::{Data, version};
@@ -14,6 +16,7 @@ use crate::pages::feedback::Feedback;
 use crate::pages::home::Home;
 use crate::pages::sign_in::SignIn;
 use crate::pages::{Action, Page, notifications, settings as settings_page};
+use crate::play::{Outcome, Play, SWALLOW};
 use crate::settings::Settings;
 use crate::sound::Sound;
 use crate::theme::{self, DIM, WHITE, icon};
@@ -26,10 +29,13 @@ const FOOTER: f32 = 46.0;
 const DATA_KEY: &str = "data";
 /// Seconds without input before the camera starts making its own film.
 const IDLE: f32 = 45.0;
-/// Seconds the preview dive takes. Later this will follow the real download.
-const DIVE: f32 = 7.0;
-/// Seconds the page takes to be swallowed after pressing Play.
-const SWALLOW: f32 = 1.5;
+
+/// Windows we ask Windows to open, once the frame is drawn.
+enum Browse {
+    ForLog,
+    ForFolder,
+    Show(PathBuf),
+}
 
 pub struct App {
     scene: Scene,
@@ -45,14 +51,15 @@ pub struct App {
     sign_in: SignIn,
     /// A short message at the bottom, and how long it has left.
     say: Option<(String, f32)>,
-    browse: bool,
+    browse: Option<Browse>,
     last: Instant,
     /// How visible the menu is, from 0 to 1.
     menu: f32,
     title: f32,
     bars: f32,
-    /// Seconds since Play was pressed.
-    play: Option<f32>,
+    play: Option<Play>,
+    /// Starts a download. Tests put a pretend one here.
+    install: Box<dyn Fn(Wanted) -> Install>,
     idle: f32,
     paused: bool,
     /// Windows can open us in the background, so only react to that once we have been in front.
@@ -98,12 +105,13 @@ impl App {
             settings_tab: Default::default(),
             sign_in: SignIn::default(),
             say: None,
-            browse: false,
+            browse: None,
             last: Instant::now(),
             menu: 0.0,
             title: 0.0,
             bars: if intro.is_some() { 1.0 } else { 0.0 },
             play: None,
+            install: Box::new(singularity_engine::start),
             idle: 0.0,
             paused: false,
             been_active: false,
@@ -166,27 +174,20 @@ impl App {
 
     fn step(&mut self, dt: f32, layout: &Layout) {
         self.scene.options = self.settings.scene_options();
-        if let Some(t) = &mut self.play {
-            *t += dt;
+        if let Some(play) = &mut self.play {
+            let outcome = play.step(dt);
+            let (fall, flash) = play.picture();
             let bright = if self.settings.soft_flashes {
                 0.55
             } else {
                 1.0
             };
-            let after = *t - DIVE;
-            if after < 0.0 {
-                self.scene.dive(*t / DIVE);
-            } else if after < 1.2 {
-                self.scene.flash = bright * (after / 0.9).min(1.0).powi(2);
-            } else {
-                self.scene.dive(0.0);
-                self.scene.flash = bright * (1.0 - (after - 1.2) / 1.4).max(0.0).powi(2);
-            }
-            if after > 2.6 {
+            self.scene.dive(fall);
+            self.scene.flash = bright * flash;
+            if let Some(outcome) = outcome {
                 self.play = None;
-                self.scene.flash = 0.0;
                 self.page_age = 0.0;
-                self.tell("That was a preview. Singularity can't start Minecraft yet.");
+                self.finish(outcome);
             }
         }
         self.scene.update(dt, layout);
@@ -228,8 +229,42 @@ impl App {
         }
     }
 
+    /// Downloads whatever the current profile still needs. `repair` reads every file to be sure.
+    fn start(&mut self, repair: bool) {
+        let profile = self.data.profile();
+        let install = (self.install)(Wanted {
+            root: self.settings.game_folder(),
+            minecraft: profile.version.clone(),
+            setup: profile.setup(),
+            profile: profile.folder.clone(),
+            full_check: repair,
+        });
+        self.say = None;
+        self.play = Some(Play::new(install, repair));
+    }
+
+    fn finish(&mut self, outcome: Outcome) {
+        match outcome {
+            Outcome::Ready(game) => self.tell(&format!(
+                "Minecraft {} is ready. It can start once Microsoft approves our sign-in.",
+                game.minecraft()
+            )),
+            Outcome::Repaired(0) => self.tell("Every file is fine."),
+            Outcome::Repaired(1) => self.tell("Repaired 1 file. Everything else is fine."),
+            Outcome::Repaired(n) => {
+                self.tell(&format!("Repaired {n} files. Everything else is fine."));
+            }
+            Outcome::Cancelled => self.tell("Cancelled. Press Play to carry on from here."),
+            Outcome::Failed(error) => {
+                let words = error.to_string();
+                self.data.notify("The download didn't finish", &words);
+                self.say = Some((words, 12.0));
+            }
+        }
+    }
+
     fn tell(&mut self, words: &str) {
-        self.say = Some((words.into(), 5.0));
+        self.say = Some((words.into(), 6.0));
     }
 
     /// Keys on the Home page: 1 to 5 fire events, I and S replay the intro, C is cinematic view, P changes the colours, M mutes.
@@ -276,8 +311,14 @@ impl App {
             self.scene.set_cinema(false);
             return;
         }
+        if let Some(play) = &mut self.play {
+            if keys.contains(&Key::Escape) {
+                play.cancel();
+            }
+            return;
+        }
         // Letters typed into a box are not shortcuts
-        if ui.ctx().text_edit_focused() || Popup::is_any_open(ui.ctx()) || self.play.is_some() {
+        if ui.ctx().text_edit_focused() || Popup::is_any_open(ui.ctx()) {
             return;
         }
         if !self.on_home() {
@@ -461,8 +502,8 @@ impl App {
         let come = ease_out(self.page_age / 0.45);
         let mut opacity = self.menu * come;
         let mut place = TSTransform::from_translation(vec2(0.0, 16.0 * (1.0 - come)));
-        if let Some(t) = self.play {
-            let t = t / SWALLOW;
+        if let Some(play) = &self.play {
+            let t = play.age / SWALLOW;
             if t >= 1.0 {
                 return;
             }
@@ -500,7 +541,7 @@ impl App {
                     return;
                 }
                 match page {
-                    Page::Home => self.home.show(ui, &mut self.data),
+                    Page::Home => self.home.show(ui, &mut self.data, &mut out),
                     Page::Feedback => self.feedback.show(ui, &mut self.data, &mut out),
                     Page::Notifications => notifications::show(ui, &mut self.data),
                     Page::Settings => settings_page::show(
@@ -519,7 +560,22 @@ impl App {
                 Action::Say(words) => self.tell(&words),
                 Action::Fire(event) => self.scene.fire(event, layout),
                 Action::Intro(short) => self.scene.play_intro(short),
-                Action::BrowseForLog => self.browse = true,
+                Action::BrowseForLog => self.browse = Some(Browse::ForLog),
+                Action::BrowseForFolder => self.browse = Some(Browse::ForFolder),
+                Action::OpenFolder(profile) => {
+                    let mut folder = self.settings.game_folder();
+                    if let Some(profile) = profile {
+                        folder = folder.join("profiles").join(profile);
+                    }
+                    self.browse = Some(Browse::Show(folder));
+                }
+                Action::Repair => self.start(true),
+                Action::Deleted(folder) => {
+                    let folder = self.settings.game_folder().join("profiles").join(folder);
+                    if folder.exists() {
+                        self.tell("Profile deleted. Its worlds are still in the game folder.");
+                    }
+                }
                 Action::SignOut => {
                     self.data.account = None;
                     self.page = Page::Home;
@@ -561,15 +617,13 @@ impl App {
             && self.play.is_none()
             && !Popup::is_any_open(ui.ctx())
         {
-            self.play = Some(0.0);
+            self.start(false);
         }
-        let (big, small, alpha) = match self.play {
-            Some(t) if t < DIVE => (
-                format!("{}%", (t / DIVE * 100.0) as u32),
-                "Preview".to_owned(),
-                1.0,
-            ),
-            Some(_) => return,
+        let (big, small, alpha) = match &self.play {
+            Some(play) => match play.words() {
+                Some((big, small)) => (big, small, 1.0),
+                None => return,
+            },
             None => (
                 "PLAY".to_owned(),
                 self.data.profile().summary(),
@@ -599,6 +653,33 @@ impl App {
             theme::body(14.0),
             Color32::from_rgb(0xC9, 0xCC, 0xD5).gamma_multiply(alpha),
         );
+        self.cancel_button(ui, centre + vec2(0.0, r * 0.4));
+    }
+
+    /// Only there while something is downloading.
+    fn cancel_button(&mut self, ui: &Ui, centre: Pos2) {
+        let Some(play) = self.play.as_mut().filter(|play| play.can_cancel()) else {
+            return;
+        };
+        let response = ui
+            .interact(
+                Rect::from_center_size(centre, vec2(84.0, 34.0)),
+                Id::unique("cancel"),
+                Sense::click(),
+            )
+            .on_hover_cursor(CursorIcon::PointingHand);
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Cancel"));
+        let bright = response.hovered() || response.has_focus();
+        ui.painter().text(
+            centre,
+            Align2::CENTER_CENTER,
+            "Cancel",
+            theme::body(15.0),
+            if bright { WHITE } else { DIM },
+        );
+        if response.clicked() {
+            play.cancel();
+        }
     }
 
     /// Black bars and the title for the intro and the cinematic view.
@@ -756,14 +837,33 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.show(ui);
-        if std::mem::take(&mut self.browse) {
-            let picked = rfd::FileDialog::new()
-                .set_title("Choose a Minecraft log")
-                .add_filter("Logs", &["log", "txt"])
-                .set_parent(frame)
-                .pick_file();
-            if let Some(path) = picked {
-                self.feedback.attach(&path);
+        match self.browse.take() {
+            None => {}
+            Some(Browse::ForLog) => {
+                let picked = rfd::FileDialog::new()
+                    .set_title("Choose a Minecraft log")
+                    .add_filter("Logs", &["log", "txt"])
+                    .set_parent(frame)
+                    .pick_file();
+                if let Some(path) = picked {
+                    self.feedback.attach(&path);
+                }
+            }
+            Some(Browse::ForFolder) => {
+                let picked = rfd::FileDialog::new()
+                    .set_title("Choose where to keep the game")
+                    .set_parent(frame)
+                    .pick_folder();
+                if let Some(folder) = picked {
+                    self.settings.folder = Some(own_folder(folder));
+                }
+            }
+            Some(Browse::Show(folder)) => {
+                let opened = std::fs::create_dir_all(&folder)
+                    .and_then(|()| std::process::Command::new("explorer").arg(&folder).spawn());
+                if let Err(e) = opened {
+                    self.tell(&format!("Couldn't open {}: {e}", folder.display()));
+                }
             }
         }
     }
@@ -775,6 +875,16 @@ impl eframe::App for App {
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         [0.0, 0.0, 0.0, 1.0]
+    }
+}
+
+/// Our files get a folder of their own inside the one that was picked.
+fn own_folder(picked: PathBuf) -> PathBuf {
+    let ours = picked.file_name().is_some_and(|name| name == "Singularity");
+    if ours {
+        picked
+    } else {
+        picked.join("Singularity")
     }
 }
 

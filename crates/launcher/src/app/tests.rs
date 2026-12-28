@@ -2,12 +2,25 @@ use super::*;
 use crate::data::Account;
 use crate::pages::feedback::Tab;
 use crate::settings::IntroMode;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::mpsc::{Sender, channel};
+
 use eframe::egui::{
     Context, FullOutput, Modifiers, RawInput, TexturesDelta, ViewportId,
     accesskit::{Role as Kind, TreeUpdate},
 };
+use singularity_engine::{Error, Game, Progress, Setup, Stage};
 
 const WINDOW: [f32; 2] = [1280.0, 800.0];
+
+/// A download that only does what the test tells it to.
+struct Pretend {
+    order: Wanted,
+    progress: Arc<Progress>,
+    result: Sender<Result<Game, Error>>,
+}
 
 /// The launcher without a real window, driven by a pretend mouse and keyboard.
 struct Tester {
@@ -22,6 +35,7 @@ struct Tester {
     /// Text and icons for the camera, if there is one.
     photos: bool,
     textures: Vec<TexturesDelta>,
+    downloads: Rc<RefCell<Vec<Pretend>>>,
 }
 
 impl Tester {
@@ -40,9 +54,23 @@ impl Tester {
             intro,
             ..Default::default()
         };
+        let mut app = App::with(settings, Data::default(), None);
+        let downloads = Rc::new(RefCell::new(Vec::new()));
+        let started = downloads.clone();
+        app.install = Box::new(move |order| {
+            let progress = Arc::new(Progress::default());
+            let (result, receive) = channel();
+            started.borrow_mut().push(Pretend {
+                order,
+                progress: progress.clone(),
+                result,
+            });
+            Install::new(progress, receive)
+        });
         Self {
             ctx,
-            app: App::with(settings, Data::default(), None),
+            app,
+            downloads,
             time: 0.0,
             focused: true,
             minimised: false,
@@ -136,6 +164,16 @@ impl Tester {
         self.wait(0.6);
     }
 
+    fn end_download(&self, result: Result<Game, Error>) {
+        self.downloads
+            .borrow()
+            .last()
+            .unwrap()
+            .result
+            .send(result)
+            .unwrap();
+    }
+
     fn write(&mut self, field: &str, words: &str) {
         self.press(field);
         self.frame(vec![Input::Text(words.into())]);
@@ -168,21 +206,151 @@ impl Tester {
 }
 
 #[test]
-fn pressing_play_dives_in_and_comes_back_to_the_menu() {
+fn the_fall_follows_the_download() {
     let mut t = Tester::new(IntroMode::Off);
     t.wait(2.0);
+    t.press("Older servers");
+    t.press("Setup");
+    t.press("Shaders");
     t.press("Play");
-    assert!(t.app.play.is_some(), "Play did nothing");
+    let progress = {
+        let started = t.downloads.borrow();
+        let order = &started[0].order;
+        assert_eq!(started.len(), 1);
+        assert_eq!(
+            (order.minecraft.as_str(), order.setup, order.full_check),
+            ("1.21.11", Setup::Shaders, false)
+        );
+        assert_eq!(order.profile, "older-servers-2");
+        started[0].progress.clone()
+    };
     t.wait(5.0);
-    assert!(t.app.scene.fall > 0.5, "only fell to {}", t.app.scene.fall);
+    assert_eq!(t.app.scene.fall, 0.0, "it fell without downloading");
     assert!(t.find("New profile").is_none(), "the page is still there");
-    t.wait(6.0);
+
+    progress.begin(Stage::Downloading, 700_000_000);
+    progress.add(350_000_000);
+    t.wait(4.0);
+    let fall = t.app.scene.fall;
+    assert!((0.45..0.55).contains(&fall), "fell to {fall}");
+    let (big, small) = t.app.play.as_ref().unwrap().words().unwrap();
+    assert!(big == "51%" || big == "52%", "{big}");
+    assert_eq!(small, "350 of 700 MB");
+    t.wait(10.0);
+    assert!((t.app.scene.fall - fall).abs() < 0.02, "it kept falling");
+
+    t.end_download(Ok(Game::pretend(3)));
+    t.wait(3.0);
+    assert!(t.app.scene.flash > 0.3, "no flash");
+    t.wait(3.0);
     assert!(t.app.play.is_none());
     assert_eq!((t.app.scene.fall, t.app.scene.flash), (0.0, 0.0));
+    assert!(t.app.say.as_ref().unwrap().0.contains("26.4.1 is ready"));
     assert!(
         t.find("New profile").is_some(),
         "the page did not come back"
     );
+}
+
+/// Downloads the real thing: `GAME=D:/somewhere cargo test real_download -- --ignored`
+#[test]
+#[ignore = "downloads hundreds of megabytes"]
+fn a_real_download_ends_with_a_game() {
+    let mut t = Tester::new(IntroMode::Off);
+    t.app.install = Box::new(singularity_engine::start);
+    let folder = PathBuf::from(std::env::var("GAME").expect("GAME says where to put it"));
+    t.app.settings.folder = Some(folder.clone());
+    t.wait(2.0);
+    t.press("Play");
+    let begun = Instant::now();
+    let mut said = String::new();
+    while t.app.play.is_some() {
+        assert!(begun.elapsed() < Duration::from_secs(300), "it got stuck");
+        t.wait(0.1);
+        std::thread::sleep(Duration::from_millis(90));
+        if let Some((big, small)) = t.app.play.as_ref().and_then(Play::words)
+            && said != small
+        {
+            println!("{:5.1} s  {big:>4}  {small}", begun.elapsed().as_secs_f32());
+            said = small;
+        }
+    }
+    let result = &t.app.say.as_ref().unwrap().0;
+    println!("{:5.1} s  {result}", begun.elapsed().as_secs_f32());
+    assert!(result.contains("is ready"));
+    assert!(folder.join("profiles/survival-1").is_dir());
+}
+
+#[test]
+fn a_download_can_be_cancelled_and_carried_on() {
+    let mut t = Tester::new(IntroMode::Off);
+    t.wait(2.0);
+    for escape in [false, true] {
+        t.press("Play");
+        let progress = t.downloads.borrow().last().unwrap().progress.clone();
+        progress.begin(Stage::Downloading, 100);
+        progress.add(60);
+        t.wait(3.0);
+        assert!(t.app.scene.fall > 0.4 && !progress.is_cancelled());
+        if escape {
+            t.key(Key::Escape);
+        } else {
+            t.press("Cancel");
+        }
+        assert!(progress.is_cancelled());
+        t.wait(2.0);
+        assert!(t.app.play.is_none() && t.app.scene.fall == 0.0);
+        assert!(t.find("Cancel").is_none());
+        assert!(t.app.say.as_ref().unwrap().0.starts_with("Cancelled"));
+    }
+    assert_eq!(t.downloads.borrow().len(), 2);
+}
+
+#[test]
+fn a_failed_download_says_why() {
+    let mut t = Tester::new(IntroMode::Off);
+    t.wait(2.0);
+    t.press("Play");
+    t.wait(1.0);
+    t.end_download(Err(Error::Offline("Mojang")));
+    t.wait(2.0);
+    assert!(t.app.play.is_none() && t.app.scene.flash == 0.0);
+    assert!(t.app.say.as_ref().unwrap().0.contains("reach Mojang"));
+    t.press("Notifications");
+    assert!(t.shows("The download didn't finish") && t.shows("reach Mojang"));
+}
+
+#[test]
+fn files_can_be_repaired_from_settings() {
+    let mut t = Tester::new(IntroMode::Off);
+    t.wait(2.0);
+    t.press("Settings");
+    t.press("Game");
+    t.press("Check and repair");
+    assert!(t.downloads.borrow()[0].order.full_check);
+    t.wait(2.0);
+    t.end_download(Ok(Game::pretend(2)));
+    t.wait(2.0);
+    assert!(t.app.play.is_none() && t.app.scene.flash == 0.0);
+    assert!(
+        t.app
+            .say
+            .as_ref()
+            .unwrap()
+            .0
+            .starts_with("Repaired 2 files")
+    );
+    assert!(t.find("Check and repair").is_some(), "it left the page");
+}
+
+#[test]
+fn the_game_gets_a_folder_of_its_own() {
+    for (picked, used) in [
+        ("D:/Games", "D:/Games/Singularity"),
+        ("D:/Singularity", "D:/Singularity"),
+    ] {
+        assert_eq!(own_folder(picked.into()), PathBuf::from(used));
+    }
 }
 
 #[test]
@@ -396,6 +564,15 @@ fn profiles_can_be_changed_made_renamed_and_deleted() {
     t.frame(vec![Input::Text(" for mods".into())]);
     t.key(Key::Enter);
     assert_eq!(t.app.data.profile().name, "Profile 3 for mods");
+    assert_eq!(t.app.data.profile().folder, "profile-3-3");
+    t.press("Version");
+    t.press("26.4");
+    t.press("Setup");
+    t.press("Shaders");
+    assert!(!t.shows("Nobody has made shaders"));
+    t.app.data.profile_mut().version = "1.16.4".into();
+    t.wait(0.2);
+    assert!(t.shows("Nobody has made shaders"));
     t.press("Delete profile");
     assert_eq!(t.app.data.profiles.len(), 3, "deleted without asking");
     t.press("Delete");
@@ -575,6 +752,8 @@ fn photos() {
     shoot(&mut t, "notifications");
     t.press("Settings");
     shoot(&mut t, "settings");
+    t.press("Game");
+    shoot(&mut t, "game");
     t.press("Account");
     shoot(&mut t, "account");
     t.press("About");
@@ -584,7 +763,19 @@ fn photos() {
     t.click(play);
     t.wait(1.1);
     shoot(&mut t, "swallowed");
-    t.wait(12.0);
+    let progress = t.downloads.borrow()[0].progress.clone();
+    progress.begin(Stage::Downloading, 732_000_000);
+    progress.add(60_000_000);
+    t.wait(2.0);
+    shoot(&mut t, "download-start");
+    progress.add(400_000_000);
+    t.wait(5.0);
+    shoot(&mut t, "download-later");
+    t.end_download(Err(Error::Offline("Mojang")));
+    t.wait(3.0);
+    shoot(&mut t, "download-failed");
+    t.app.data.profile_mut().version = "1.16.4".into();
+    t.app.data.profile_mut().setup = 1;
     t.size = [900.0, 620.0];
     t.wait(1.0);
     shoot(&mut t, "small-home");

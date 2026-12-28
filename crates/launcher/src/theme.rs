@@ -27,6 +27,7 @@ pub mod icon {
     pub const DONE: char = '\u{ea67}';
     pub const DOWN: char = '\u{ea5f}';
     pub const EDIT: char = '\u{eb04}';
+    pub const FOLDER: char = '\u{eaad}';
     pub const MAXIMISE: char = '\u{eb2c}';
     pub const MINIMISE: char = '\u{eaf2}';
     pub const RESTORE: char = '\u{ea7a}';

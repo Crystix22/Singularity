@@ -17,6 +17,7 @@ pub const LEGAL: &str =
 pub enum Tab {
     #[default]
     Look,
+    Game,
     Account,
     About,
 }
@@ -31,12 +32,14 @@ pub fn show(
     title(ui, "Settings");
     let all = [
         (Tab::Look, "Look and sound"),
+        (Tab::Game, "Game"),
         (Tab::Account, "Account"),
         (Tab::About, "About"),
     ];
     widgets::tabs(ui, tab, &all);
     scroll(ui, "settings", |ui| match tab {
         Tab::Look => look(ui, settings, out),
+        Tab::Game => game(ui, settings, data, out),
         Tab::Account => account(ui, data, out),
         Tab::About => about(ui),
     });
@@ -82,6 +85,44 @@ fn look(ui: &mut Ui, settings: &mut Settings, out: &mut Vec<Action>) {
             }
         }
     });
+}
+
+fn game(ui: &mut Ui, settings: &Settings, data: &Data, out: &mut Vec<Action>) {
+    widgets::heading(ui, "Game folder");
+    widgets::text(
+        ui,
+        &settings.game_folder().to_string_lossy(),
+        theme::body(16.0),
+        WHITE,
+    );
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        if widgets::outline(ui, "Open", false).clicked() {
+            out.push(Action::OpenFolder(None));
+        }
+        if widgets::outline(ui, "Change", false).clicked() {
+            out.push(Action::BrowseForFolder);
+        }
+    });
+    ui.add_space(6.0);
+    widgets::dim(
+        ui,
+        "Minecraft, Java, mods and every profile's worlds. Changing it does not move anything: worlds you already have stay in the old folder.",
+    );
+    ui.add_space(24.0);
+    widgets::heading(ui, "Repair");
+    widgets::dim(
+        ui,
+        &format!(
+            "Reads every file {} needs and downloads any that are damaged or missing. Your worlds, settings and own mods are left alone.",
+            data.profile().name
+        ),
+    );
+    ui.add_space(6.0);
+    if widgets::outline(ui, "Check and repair", false).clicked() {
+        out.push(Action::Repair);
+    }
 }
 
 fn account(ui: &mut Ui, data: &mut Data, out: &mut Vec<Action>) {

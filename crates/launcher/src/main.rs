@@ -6,6 +6,7 @@ mod data;
 mod logs;
 mod pages;
 mod picture;
+mod play;
 mod settings;
 mod sound;
 mod theme;

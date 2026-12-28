@@ -32,7 +32,7 @@ $changes
 
 **To run it:** download ``Singularity.exe`` and open it. It needs 64-bit Windows 10 or 11. It is not signed yet, so Windows may show a "Windows protected your PC" message the first time.
 
-This is a preview. It cannot start Minecraft yet.
+This is a preview. It downloads Minecraft, but cannot start it until Microsoft approves its sign-in.
 
 SHA-256 of ``Singularity.exe``: ``$hash``
 

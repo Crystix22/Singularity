@@ -39,6 +39,13 @@ pub enum Action {
     Intro(bool),
     SignOut,
     BrowseForLog,
+    BrowseForFolder,
+    /// Shows the game folder, or the one for a profile, in Explorer.
+    OpenFolder(Option<String>),
+    /// Checks every file of the current profile.
+    Repair,
+    /// A profile was deleted that used this folder.
+    Deleted(String),
 }
 
 pub fn title(ui: &mut Ui, words: &str) {

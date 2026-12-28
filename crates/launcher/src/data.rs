@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use singularity_engine::{Setup, has_shaders};
 
 /// Every release we support, newest first.
 #[rustfmt::skip]
@@ -16,6 +17,7 @@ pub const VERSIONS: [&str; 39] = [
     "1.18.2", "1.18.1", "1.18", "1.17.1", "1.17", "1.16.5", "1.16.4", "1.16.3",
 ];
 pub const SETUPS: [&str; 3] = ["Performance", "Shaders", "Vanilla"];
+const SHADERS: usize = 1;
 const VANILLA: usize = 2;
 
 /// Like 0.2.14. GitHub fills in the last number, builds made at home say "dev".
@@ -36,6 +38,9 @@ pub struct Profile {
     pub version: String,
     /// Position in [`SETUPS`].
     pub setup: usize,
+    /// Where its worlds and settings are. Stays the same when the profile is renamed.
+    #[serde(default)]
+    pub folder: String,
 }
 
 impl Profile {
@@ -44,7 +49,21 @@ impl Profile {
             name: name.into(),
             version: version.into(),
             setup: 0,
+            folder: String::new(),
         }
+    }
+
+    pub fn setup(&self) -> Setup {
+        match self.setup {
+            VANILLA => Setup::Vanilla,
+            SHADERS => Setup::Shaders,
+            _ => Setup::Performance,
+        }
+    }
+
+    /// Shaders were picked, but nobody made them for this version.
+    pub fn lacks_shaders(&self) -> bool {
+        self.setup == SHADERS && !has_shaders(&self.version)
     }
 
     pub fn summary(&self) -> String {
@@ -131,14 +150,14 @@ pub const ROADMAP: [(Stage, &str, &str); 7] = [
         "Home, Settings, Feedback, Notifications and sign-in.",
     ),
     (
-        Stage::Now,
+        Stage::Done,
         "Game engine",
         "Downloads Minecraft, Java, Fabric and performance mods, and repairs broken files.",
     ),
     (
-        Stage::Later,
+        Stage::Now,
         "Play",
-        "Starts the game, reads its logs and spots crashes.",
+        "Microsoft sign-in, then starting the game, reading its logs and spotting crashes.",
     ),
     (
         Stage::Later,
@@ -197,6 +216,8 @@ pub struct Data {
     pub votes: BTreeSet<String>,
     pub notices: Vec<Notice>,
     last_version: String,
+    /// How many profiles were ever made, so no two get the same folder.
+    made: u32,
 }
 
 impl Default for Data {
@@ -214,6 +235,7 @@ impl Default for Data {
             votes: BTreeSet::new(),
             notices: Vec::new(),
             last_version: String::new(),
+            made: 0,
         }
     }
 }
@@ -228,10 +250,11 @@ impl Data {
         for profile in &mut self.profiles {
             profile.setup = profile.setup.min(SETUPS.len() - 1);
         }
+        self.give_folders();
         if self.last_version.is_empty() {
             self.notify(
                 "Welcome to Singularity",
-                "This is an early preview. Play shows the dive into the black hole, but it can't start Minecraft yet.",
+                "This is an early preview. Play downloads the game and its mods, but it can't start Minecraft until Microsoft approves our sign-in.",
             );
         } else if self.last_version != version {
             self.notify(
@@ -240,6 +263,21 @@ impl Data {
             );
         }
         self.last_version = version.into();
+    }
+
+    /// "My mods!" gets the folder "my-mods-3".
+    fn give_folders(&mut self) {
+        for profile in self.profiles.iter_mut().filter(|p| p.folder.is_empty()) {
+            self.made += 1;
+            let words: Vec<String> = profile
+                .name
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .map(str::to_ascii_lowercase)
+                .chain([self.made.to_string()])
+                .collect();
+            profile.folder = words.join("-");
+        }
     }
 
     pub fn profile(&self) -> &Profile {
@@ -261,6 +299,7 @@ impl Data {
         }
         self.profiles
             .push(Profile::new(&format!("Profile {number}"), VERSIONS[0]));
+        self.give_folders();
         self.chosen = self.profiles.len() - 1;
     }
 
@@ -347,5 +386,28 @@ pub fn check_password(password: &str) -> Result<(), &'static str> {
         Err("Use at least 10 characters")
     } else {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_profile_keeps_its_own_folder() {
+        let mut data = Data::default();
+        data.prepare("1");
+        data.add_profile();
+        data.profile_mut().name = "../Renamed".into();
+        data.delete_profile();
+        data.add_profile();
+        data.prepare("2");
+        let folders: Vec<&str> = data.profiles.iter().map(|p| p.folder.as_str()).collect();
+        assert_eq!(folders, ["survival-1", "older-servers-2", "profile-3-4"]);
+
+        // Saved by an older version, with a name that would make a bad folder
+        data.profiles.push(Profile::new("..\\..\\Ünï: *", "26.4"));
+        data.prepare("3");
+        assert_eq!(data.profiles[3].folder, "n-5");
     }
 }

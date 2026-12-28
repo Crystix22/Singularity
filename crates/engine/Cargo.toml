@@ -1,0 +1,18 @@
+[package]
+name = "singularity-engine"
+description = "Downloads, checks and prepares Minecraft, Java, Fabric and mods"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+# Lets the launcher's own tests make a pretend game
+testing = []
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+zip.workspace = true

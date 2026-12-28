@@ -1,5 +1,7 @@
 //! What the launcher remembers between runs.
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 use singularity_scene::{Options, Palette, Quality};
 
@@ -36,6 +38,8 @@ pub struct Settings {
     pub palette: usize,
     /// Position in [`QUALITIES`].
     pub quality: usize,
+    /// Where the game is kept, if not in the usual place.
+    pub folder: Option<PathBuf>,
 }
 
 impl Default for Settings {
@@ -49,6 +53,7 @@ impl Default for Settings {
             seen_intro: false,
             palette: 0,
             quality: 0,
+            folder: None,
         }
     }
 }
@@ -69,6 +74,13 @@ pub const QUALITIES: [(&str, Quality); 4] = [
 impl Settings {
     pub fn next_palette(&mut self) {
         self.palette = (self.palette + 1) % PALETTES.len();
+    }
+
+    pub fn game_folder(&self) -> PathBuf {
+        self.folder.clone().unwrap_or_else(|| {
+            let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+            local.unwrap_or_else(std::env::temp_dir).join("Singularity")
+        })
     }
 
     pub fn scene_options(&self) -> Options {

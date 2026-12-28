@@ -2,6 +2,7 @@
 
 use eframe::egui::{Id, ScrollArea, Ui};
 
+use super::Action;
 use crate::data::{Data, SETUPS, VERSIONS};
 use crate::theme::{self, DIM, WHITE, icon};
 use crate::widgets::{self, Field};
@@ -15,20 +16,24 @@ pub struct Home {
 }
 
 impl Home {
-    pub fn show(&mut self, ui: &mut Ui, data: &mut Data) {
+    pub fn show(&mut self, ui: &mut Ui, data: &mut Data, out: &mut Vec<Action>) {
         let room = ui.available_height();
         ScrollArea::vertical()
             .id_salt("home")
             .auto_shrink(false)
             .show(ui, |ui| {
                 ui.add_space(((room - self.height) / 2.0).max(0.0));
-                self.height = ui.scope(|ui| self.content(ui, data)).response.rect.height();
+                self.height = ui
+                    .scope(|ui| self.content(ui, data, out))
+                    .response
+                    .rect
+                    .height();
             });
     }
 
-    fn content(&mut self, ui: &mut Ui, data: &mut Data) {
+    fn content(&mut self, ui: &mut Ui, data: &mut Data, out: &mut Vec<Action>) {
         widgets::dim(ui, "Continue");
-        self.name(ui, data);
+        self.name(ui, data, out);
         ui.add_space(14.0);
 
         let gap = 28.0;
@@ -50,6 +55,13 @@ impl Home {
             });
             profile.version = VERSIONS[version].into();
         });
+        if data.profile().lacks_shaders() {
+            ui.add_space(8.0);
+            widgets::dim(
+                ui,
+                "Nobody has made shaders for this version, so it will be the same as Performance.",
+            );
+        }
         ui.add_space(24.0);
 
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -86,13 +98,16 @@ impl Home {
     }
 
     /// The profile's name, with buttons to rename or delete it.
-    fn name(&mut self, ui: &mut Ui, data: &mut Data) {
+    fn name(&mut self, ui: &mut Ui, data: &mut Data, out: &mut Vec<Action>) {
         let Some(name) = &mut self.renaming else {
             widgets::text(ui, &data.profile().name, theme::title(27.0), WHITE);
             let (mut rename, mut delete) = (false, false);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 rename = widgets::link(ui, Some(icon::EDIT), "Rename").clicked();
+                if widgets::link(ui, Some(icon::FOLDER), "Folder").clicked() {
+                    out.push(Action::OpenFolder(Some(data.profile().folder.clone())));
+                }
                 if data.profiles.len() > 1 {
                     // The number keeps "are you sure?" from moving on to the next profile
                     ui.push_id((data.chosen, data.profiles.len()), |ui| {
@@ -104,6 +119,7 @@ impl Home {
                 self.start_renaming(ui, data);
             }
             if delete {
+                out.push(Action::Deleted(data.profile().folder.clone()));
                 data.delete_profile();
             }
             return;
